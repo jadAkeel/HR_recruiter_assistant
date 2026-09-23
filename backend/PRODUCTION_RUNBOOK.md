@@ -6,6 +6,11 @@ This runbook covers the minimum paid-pilot operating procedures for the AI Hirin
 
 - Run migrations before the API starts: `RUN_MIGRATIONS=true` on the `api` service.
 - Keep `RUN_CV_WORKER_IN_API=false` in production and run `python -m app.worker` as the dedicated worker service.
+  Scale it with more replicas (`docker compose up -d --scale worker=N`) or `CV_WORKER_PROCESSES`;
+  `CV_WORKER_CONCURRENCY` sets tasks in flight per process.
+- Inspect the queue in Redis: `LLEN task_queue:cvs` (waiting), `LLEN task_queue:cvs:processing`
+  (running), `ZCARD task_queue:cvs:delayed` (waiting for a retry), `LRANGE task_queue:cvs:dead 0 20`
+  (failed for good; the error code is stored, details are in the worker logs).
 - The Render load-balancer healthcheck must call `/api/v1/health`. Use
   `/api/v1/ready` as a separate operational check for database, Redis,
   embeddings, and the configured LLM provider.

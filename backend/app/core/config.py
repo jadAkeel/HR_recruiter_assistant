@@ -36,6 +36,21 @@ class Settings(BaseSettings):
     matching_rerank_timeout_seconds: float = 20.0
     redis_url: str = "redis://localhost:6379/0"
     run_cv_worker_in_api: bool = True
+
+    # CV queue worker. Concurrency is per worker process: asyncio consumers overlap
+    # I/O (DB, LLM, Redis) but share one GIL, so CPU-bound parsing only runs in
+    # parallel across processes (CV_WORKER_PROCESSES or more worker replicas).
+    cv_worker_concurrency: int = 2
+    cv_worker_processes: int = 1
+    cv_task_max_attempts: int = 3
+    cv_task_retry_base_seconds: float = 5.0
+    cv_task_retry_max_seconds: float = 300.0
+    # A claimed task whose lease is not renewed (worker crashed) is re-queued.
+    cv_task_lease_seconds: float = 60.0
+    cv_task_poll_interval_seconds: float = 1.0
+    cv_worker_shutdown_grace_seconds: float = 30.0
+    # Queued uploads live in the database until processed; orphans are purged after this.
+    cv_upload_retention_hours: float = 24.0
     keep_alive_enabled: bool = False
     keep_alive_interval_seconds: float = 270.0
     keep_alive_url: str | None = None

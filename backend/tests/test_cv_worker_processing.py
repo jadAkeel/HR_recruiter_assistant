@@ -20,29 +20,19 @@ def _assert_off_event_loop() -> None:
     raise AssertionError("CPU-bound CV work ran on the event loop thread")
 
 
-def test_pending_cv_uploads_live_inside_cv_storage() -> None:
-    """
-    Checks that queued uploads are saved under CV_STORAGE_PATH, the directory a
-    separate worker container shares with the API (docker-compose.prod.yml mounts
-    the cv_uploads volume there). A sibling directory would be container-local.
-    """
-    from app.api import candidates as candidates_api
-
-    assert candidates_api.PENDING_CV_STORAGE.is_relative_to(candidates_api.CV_STORAGE)
-
-
 @pytest.mark.asyncio
 async def test_worker_processes_a_pending_cv_off_the_event_loop(monkeypatch, tmp_path) -> None:
     """
-    Checks that the queue worker reads a pending upload, parses it in a worker
-    thread, stores the candidate, and removes the pending file.
+    Checks that the queue worker reads a task queued before uploads moved to the
+    database (a file path on disk), parses it in a worker thread, stores the
+    candidate, and removes the file.
     """
     import app.main as main_module
     from app.services import cv_parser, task_queue
 
     captured: dict = {}
 
-    async def _capture_worker(process_func, refine_func=None):
+    async def _capture_worker(process_func, refine_func=None, **kwargs):
         captured["process"] = process_func
 
     monkeypatch.setattr(task_queue, "run_cv_worker", _capture_worker)

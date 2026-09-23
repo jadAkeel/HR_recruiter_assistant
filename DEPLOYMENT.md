@@ -119,7 +119,8 @@ Set exactly these (Dashboard → service → Environment → Edit), then **Save,
 | `JWT_SECRET_KEY` | a random value of 32+ characters (production refuses the dev default) |
 | `DATABASE_URL` | the Postgres **internal** connection string (production refuses SQLite) |
 | `REDIS_URL` | the Render Redis/Key Value internal URL (production refuses to start without Redis) |
-| `RUN_CV_WORKER_IN_API` | `true` |
+| `RUN_CV_WORKER_IN_API` | `true` (Free has no Background Workers; see "CV processing workers") |
+| `CV_WORKER_CONCURRENCY` | `1` (the worker shares the web process on Free) |
 | `KEEP_ALIVE_ENABLED` | `true` |
 
 Delete these if present: `OLLAMA_*`, `CORS_ALLOW_TUNNELS`, `ALLOW_UNOWNED_RESOURCES`, and any
@@ -173,6 +174,33 @@ allowed with `ENVIRONMENT` unset/`development`, and semantic scores are then off
   names first, or keep managing the live services by hand using the tables above.
 
 ---
+
+## ⚙️ CV processing workers / معالجة الـ CVs بالخلفية
+
+The API only queues CVs; a worker process turns them into candidates.
+
+- **Upload** (`POST /candidates/async`, `/candidates/async/bulk`): each file is stored in
+  the `cv_uploads` database table, then a task (id only, no file content) is pushed to
+  Redis. The API and every worker must share the same `DATABASE_URL` and `REDIS_URL`;
+  no shared disk is needed.
+- **Worker**: claims tasks atomically (one worker per task), renews a lease while it
+  runs, retries transient failures with backoff, and records `queued`, `processing`,
+  `completed` or `failed` for `GET /candidates/async/{task_id}`. A crashed worker's
+  tasks are re-queued once their lease (`CV_TASK_LEASE_SECONDS`) expires.
+- **Concurrency vs parallelism**: `CV_WORKER_CONCURRENCY` tasks run at once in one
+  process. They overlap I/O (database, Ollama/OpenAI) but share one GIL, so PDF
+  extraction and rule parsing only run in parallel across **processes**.
+
+| Where | How it runs | Scale |
+|---|---|---|
+| Local | `cd backend && python -m app.worker` (set `RUN_CV_WORKER_IN_API=false` for the API) | `python -m app.worker --processes 4` |
+| Docker | `worker` service in `docker-compose.prod.yml` (API has `RUN_CV_WORKER_IN_API=false`) | `docker compose -f docker-compose.prod.yml up -d --scale worker=3` |
+| Render Free | inside the web process (`RUN_CV_WORKER_IN_API=true`, `CV_WORKER_CONCURRENCY=1`), since Free has no Background Workers | upgrade and enable `ai-recruiter-worker` in `render.yaml` |
+| Render paid | `ai-recruiter-worker` Background Worker, `RUN_CV_WORKER_IN_API=false` on the web service | raise `numInstances` or `CV_WORKER_PROCESSES` |
+
+Each worker process loads its own embedding model, so memory grows with the number of
+processes. Migration `0009_cv_queue_integrity` must run before the new worker starts
+(it adds `candidates.email_key` and the `cv_uploads` table).
 
 ## 🔄 Updating Frontend Redirect Rules / تحديث قواعد التوجيه في الواجهة
 In the Render dashboard for the **Frontend** service (`ai-recruiter-frontend`), go to **Redirects/Rewrites** and ensure you have:

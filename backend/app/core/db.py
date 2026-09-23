@@ -79,6 +79,7 @@ async def init_db() -> None:
     Creates database tables and validates embedding schema requirements.
     """
     import app.models.candidate  # noqa: F401
+    import app.models.cv_upload  # noqa: F401
     import app.models.embedding  # noqa: F401
     import app.models.interview  # noqa: F401
     import app.models.job  # noqa: F401
@@ -118,6 +119,39 @@ async def init_db() -> None:
                     f"database has {vector_type}, settings expect {expected_type}. "
                     "Run a migration or set EMBEDDING_DIMENSION to the existing schema."
                 )
+
+
+async def backfill_candidate_email_keys(connection) -> int:
+    """
+    Sets email_key on rows that predate it. Rows sharing a key (legacy duplicates)
+    keep their data; only the lowest id, the row uploads already updated, gets the key.
+    """
+    from app.models.candidate import candidate_email_key
+
+    taken = {
+        row[0]
+        for row in (await connection.execute(
+            text("SELECT email_key FROM candidates WHERE email_key IS NOT NULL")
+        )).fetchall()
+    }
+    rows = (await connection.execute(text(
+        "SELECT id, created_by_user_id, email FROM candidates "
+        "WHERE email_key IS NULL AND email IS NOT NULL ORDER BY id"
+    ))).fetchall()
+    updated = 0
+    for candidate_id, owner_id, email in rows:
+        key = candidate_email_key(owner_id, email)
+        if key is None or key in taken:
+            continue
+        taken.add(key)
+        await connection.execute(
+            text("UPDATE candidates SET email_key = :key WHERE id = :id"),
+            {"key": key, "id": candidate_id},
+        )
+        updated += 1
+    if updated:
+        logger.info("Backfilled email_key for %d candidates", updated)
+    return updated
 
 
 async def _ensure_embedding_metadata_columns(connection) -> None:
@@ -187,6 +221,7 @@ async def _ensure_embedding_metadata_columns(connection) -> None:
         "uncatalogued_skills": "TEXT" if engine.dialect.name == "sqlite" else "JSON",
         "cv_file_name": "VARCHAR(255)",
         "cv_content": "BLOB" if engine.dialect.name == "sqlite" else "BYTEA",
+        "email_key": "VARCHAR(255)",
     }
     
     # Check if table candidates exists first
@@ -221,6 +256,10 @@ async def _ensure_embedding_metadata_columns(connection) -> None:
             if column not in existing_cand:
                 logger.info("Adding column %s to table candidates", column)
                 await connection.execute(text(f"ALTER TABLE candidates ADD COLUMN {column} {column_type}"))
+        await backfill_candidate_email_keys(connection)
+        await connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_candidates_email_key ON candidates (email_key)"
+        ))
 
     # 4. Update match_results and reports for production-readiness metadata.
     await _ensure_table_columns(

@@ -115,180 +115,25 @@ def _start_knowledge_sync() -> asyncio.Task | None:
 
 
 # Background worker that processes CV uploads from the task queue
-async def _cv_worker():
+async def _cv_worker(stop_event: asyncio.Event | None = None) -> None:
     """
-    Runs the background worker that processes queued CV uploads.
+    Runs the queue consumer: up to CV_WORKER_CONCURRENCY tasks at a time in this process.
     """
+    from app.services.cv_ingest import (
+        discard_queued_upload,
+        process_queued_cv,
+        purge_orphaned_uploads,
+        refine_skill_status,
+    )
     from app.services.task_queue import run_cv_worker
-    from app.core.db import SessionLocal
-    from app.services.enhanced_cv_parser import get_enhanced_cv_parser
-    from app.services.cv_parser import extract_text, parse_cv_text
-    from app.services.candidate_text import upsert_candidate_embedding
-    from app.services.skill_evidence import replace_candidate_skill_evidence
-    from app.services.skill_status_refinement import enqueue_if_needed, refine_candidate_skill_status
-    from app.models.candidate import Candidate
-    from sqlalchemy import select
-    from pathlib import Path
-    import uuid
 
-    # Save the uploaded CV file to disk for later download
-    def _save_processed_cv(candidate_id: str, file_name: str, content: bytes) -> str:
-        """
-        Saves a processed CV file and returns its API URL.
-        """
-        storage = Path(settings.cv_storage_path)
-        storage.mkdir(parents=True, exist_ok=True)
-        ext = Path(file_name).suffix.lower()
-        if ext not in (".pdf", ".docx", ".txt"):
-            ext = ".pdf"
-        dest = storage / f"{candidate_id}{ext}"
-        dest.write_bytes(content)
-        return f"/api/v1/candidates/{candidate_id}/cv"
-
-    # Remove old CV files when a candidate is re-uploaded
-    def _delete_processed_cv_files(candidate_id: str) -> None:
-        """
-        Removes old stored CV files for a candidate.
-        """
-        storage = Path(settings.cv_storage_path)
-        for ext in (".pdf", ".docx", ".txt"):
-            (storage / f"{candidate_id}{ext}").unlink(missing_ok=True)
-
-    # Copy all parsed profile fields onto the DB candidate record
-    def _apply_profile_to_candidate(candidate: Candidate, profile) -> None:
-        """
-        Copies parsed profile fields onto a candidate database model.
-        """
-        candidate.full_name = profile.full_name
-        candidate.email = profile.email
-        candidate.phone = profile.phone
-        candidate.skills = profile.skills
-        candidate.skills_detailed = [s.model_dump() if hasattr(s, "model_dump") else s for s in (profile.skills_detailed or [])]
-        candidate.experience = profile.experience
-        candidate.experience_entries = [e.model_dump() if hasattr(e, "model_dump") else e for e in (profile.experience_entries or [])]
-        candidate.education = profile.education
-        candidate.education_entries = [e.model_dump() if hasattr(e, "model_dump") else e for e in (profile.education_entries or [])]
-        candidate.projects = profile.projects
-        candidate.raw_text = profile.raw_text
-        candidate.total_years_experience = profile.total_years_experience
-        candidate.negative_skills = profile.negative_skills or None
-        candidate.learning_skills = profile.learning_skills or None
-        candidate.uncatalogued_skills = profile.uncatalogued_skills or None
-
-    async def process_cv(
-        cv_text: str | None,
-        file_name: str,
-        use_llm: bool,
-        file_path: str | None = None,
-        created_by_user_id: str | None = None,
-    ) -> dict:
-        """
-        Processes one queued CV upload into a candidate record.
-        """
-        content: bytes | None = None
-        pending_path = Path(file_path) if file_path else None
-        if pending_path and pending_path.exists():
-            content = pending_path.read_bytes()
-            # CPU-bound: run in a thread so an in-API worker does not stall requests.
-            cv_text = await asyncio.to_thread(extract_text, file_name, content)
-        if not cv_text:
-            raise ValueError("CV text could not be extracted")
-
-        async with SessionLocal() as session:
-            parser = get_enhanced_cv_parser() if use_llm else None
-            profile = await parser.parse_async(cv_text) if parser else await asyncio.to_thread(parse_cv_text, cv_text)
-
-            if profile.email:
-                stmt = (
-                    select(Candidate)
-                    .where(Candidate.email == profile.email)
-                    .order_by(Candidate.id.asc())
-                )
-                if created_by_user_id:
-                    stmt = stmt.where(Candidate.created_by_user_id == created_by_user_id)
-                result = await session.execute(stmt)
-                existing = result.scalars().first()
-                if existing:
-                    _apply_profile_to_candidate(existing, profile)
-                    if content is not None:
-                        existing.cv_file_name = file_name
-                        existing.cv_content = content
-                    await session.commit()
-                    await replace_candidate_skill_evidence(session, existing, commit=True)
-                    if content is not None:
-                        _delete_processed_cv_files(existing.id)
-                        cv_url = _save_processed_cv(existing.id, file_name, content)
-                    else:
-                        cv_url = f"/api/v1/candidates/{existing.id}/cv"
-                    try:
-                        await upsert_candidate_embedding(session, existing.id, profile)
-                    except Exception:
-                        logger.warning(
-                            "Embedding update failed for existing candidate %s - candidate data saved",
-                            existing.id,
-                        )
-                    if pending_path:
-                        pending_path.unlink(missing_ok=True)
-                    await enqueue_if_needed(existing)
-                    return {
-                        "candidate_id": existing.id,
-                        "cv_url": cv_url,
-                        "full_name": profile.full_name,
-                        "email": profile.email,
-                        "skills": profile.skills,
-                        "uncatalogued_skills": profile.uncatalogued_skills,
-                        "total_years_experience": profile.total_years_experience,
-                        "status": "updated",
-                    }
-
-            candidate_id = str(uuid.uuid4())
-            candidate = Candidate(
-                id=candidate_id,
-                created_by_user_id=created_by_user_id,
-                cv_file_name=file_name if content is not None else None,
-                cv_content=content,
-            )
-            _apply_profile_to_candidate(candidate, profile)
-            session.add(candidate)
-            await session.commit()
-            await replace_candidate_skill_evidence(session, candidate, commit=True)
-
-            cv_url = (
-                _save_processed_cv(candidate_id, file_name, content)
-                if content is not None
-                else f"/api/v1/candidates/{candidate_id}/cv"
-            )
-            if pending_path:
-                pending_path.unlink(missing_ok=True)
-
-            try:
-                await upsert_candidate_embedding(session, candidate_id, profile)
-            except Exception:
-                logger.warning(
-                    "Embedding generation failed for candidate %s — candidate created without vector",
-                    candidate_id,
-                )
-            await enqueue_if_needed(candidate)
-
-            return {
-                "candidate_id": candidate_id,
-                "cv_url": cv_url,
-                "full_name": profile.full_name,
-                "email": profile.email,
-                "skills": profile.skills,
-                "uncatalogued_skills": profile.uncatalogued_skills,
-                "total_years_experience": profile.total_years_experience,
-                "status": "created",
-            }
-
-    async def refine_skill_status(candidate_id: str, raw_text_hash: str | None = None) -> dict:
-        """
-        Runs the background LLM pass over one candidate's unresolved skill sentences.
-        """
-        async with SessionLocal() as session:
-            return await refine_candidate_skill_status(session, candidate_id, raw_text_hash)
-
-    await run_cv_worker(process_cv, refine_skill_status)
+    await run_cv_worker(
+        process_queued_cv,
+        refine_skill_status,
+        cleanup_func=discard_queued_upload,
+        janitor_func=purge_orphaned_uploads,
+        stop_event=stop_event,
+    )
 
 
 @asynccontextmanager
@@ -310,6 +155,13 @@ async def lifespan(_: FastAPI):
         keep_alive_task = asyncio.create_task(_keep_alive_worker()) if _should_run_keep_alive() else None
         if worker_task is None:
             logger.info("In-process CV worker disabled; expecting external worker service")
+        elif settings.is_production:
+            # CPU-bound CV parsing shares this process with requests; run
+            # `python -m app.worker` separately and set RUN_CV_WORKER_IN_API=false.
+            logger.warning(
+                "CV worker is running inside the API process (concurrency %d)",
+                settings.cv_worker_concurrency,
+            )
         yield
         for task in (worker_task, keep_alive_task, knowledge_task):
             if task is None:

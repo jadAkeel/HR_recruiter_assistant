@@ -102,6 +102,10 @@ services:
       - VOICE_TEMP_DIR=/app/temp_audio
       - RUN_MIGRATIONS=false
       - ESCO_API_ENABLED=${ESCO_API_ENABLED:-false}
+      # Tasks in flight per worker process (I/O overlap). For CPU parallelism add
+      # processes: CV_WORKER_PROCESSES, or `docker compose up -d --scale worker=N`.
+      - CV_WORKER_CONCURRENCY=${CV_WORKER_CONCURRENCY:-2}
+      - CV_WORKER_PROCESSES=${CV_WORKER_PROCESSES:-1}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USERNAME=${SMTP_USERNAME:-}
@@ -124,6 +128,11 @@ services:
         condition: service_healthy
       ollama-bootstrap:
         condition: service_completed_successfully
+    # SIGTERM lets running CVs finish (CV_WORKER_SHUTDOWN_GRACE_SECONDS, default 30s)
+    # and re-queues the rest; give it that long before Docker sends SIGKILL.
+    stop_grace_period: 45s
+    # Scale with `docker compose -f docker-compose.prod.yml up -d --scale worker=N`
+    # (every replica consumes the same Redis queue; tasks are claimed atomically).
     deploy:
       replicas: 1
       resources:

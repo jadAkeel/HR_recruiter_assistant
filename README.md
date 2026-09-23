@@ -245,7 +245,15 @@ Ollama models are pulled automatically on startup: `llama3.2`, `gemma3:4b`, `nom
 | `APP_BASE_URL` | `http://localhost:5173` | App base URL (emails, links) |
 | `MAX_UPLOAD_BYTES` | `15728640` | Max upload size (15MB) |
 | `RATE_LIMIT_ENABLED` | `true` | Enable rate limiting middleware |
-| `RUN_CV_WORKER_IN_API` | `true` | Run CV queue worker in API process |
+| `RUN_CV_WORKER_IN_API` | `true` | Run CV queue worker in API process. Set `false` in production when a separate `python -m app.worker` service runs |
+| `CV_WORKER_CONCURRENCY` | `2` | CV tasks in flight per worker process (overlaps DB/LLM I/O; one GIL, so not CPU parallelism) |
+| `CV_WORKER_PROCESSES` | `1` | OS processes started by `python -m app.worker` (true CPU parallelism) |
+| `CV_TASK_MAX_ATTEMPTS` | `3` | Attempts per CV task for transient errors (connections, timeouts, locked DB); others fail at once |
+| `CV_TASK_RETRY_BASE_SECONDS` / `CV_TASK_RETRY_MAX_SECONDS` | `5` / `300` | Exponential retry backoff (with jitter) |
+| `CV_TASK_LEASE_SECONDS` | `60` | A claimed task not renewed for this long (worker crashed) is re-queued |
+| `CV_TASK_POLL_INTERVAL_SECONDS` | `1` | Idle poll interval of each worker process |
+| `CV_WORKER_SHUTDOWN_GRACE_SECONDS` | `30` | On SIGTERM, time running tasks get to finish before they are re-queued |
+| `CV_UPLOAD_RETENTION_HOURS` | `24` | Queued uploads (stored in the database) older than this are purged |
 | `KEEP_ALIVE_ENABLED` | `false` | Enable periodic public health pings for Render demos |
 | `KEEP_ALIVE_INTERVAL_SECONDS` | `270` | Keep-alive interval in seconds; values below 60 are clamped |
 | `KEEP_ALIVE_URL` | auto from `RENDER_EXTERNAL_HOSTNAME` | Optional explicit URL to ping for keep-alive |

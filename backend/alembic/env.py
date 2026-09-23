@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.models.base import Base
 
 import app.models.candidate  # noqa: F401
+import app.models.cv_upload  # noqa: F401
 import app.models.embedding  # noqa: F401
 import app.models.interview  # noqa: F401
 import app.models.job  # noqa: F401

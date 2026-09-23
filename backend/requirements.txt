@@ -31,3 +31,4 @@ ruff>=0.11.0
 edge-tts>=6.1.0
 faster-whisper>=1.0.0
 langdetect>=1.0.9
+fakeredis[lua]>=2.26  # tests: queue semantics incl. Lua scripts

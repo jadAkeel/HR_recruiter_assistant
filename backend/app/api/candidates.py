@@ -41,6 +41,8 @@ from app.services.skill_catalog import (
 )
 from app.services.skill_evidence import replace_candidate_skill_evidence
 from app.services.skill_status_refinement import schedule_refinement
+from app.services.candidate_store import upsert_candidate, write_cv_file
+from app.services.cv_uploads import PendingUpload, delete_uploads, store_uploads
 from app.services.task_queue import enqueue_cv_processing, get_task_results
 
 logger = logging.getLogger(__name__)
@@ -48,24 +50,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 CV_STORAGE = Path(settings.cv_storage_path)
-# Inside CV_STORAGE so a separate worker container sharing that volume can read it.
-PENDING_CV_STORAGE = CV_STORAGE / "pending"
 MAX_CV_UPLOAD_BYTES = settings.max_upload_bytes
 ALLOWED_CV_EXTENSIONS = {".pdf", ".docx", ".txt", ""}
-
-
-def _ensure_cv_storage():
-    """
-    Ensures the permanent CV storage directory exists.
-    """
-    CV_STORAGE.mkdir(parents=True, exist_ok=True)
-
-
-def _ensure_pending_cv_storage():
-    """
-    Ensures the pending CV upload directory exists.
-    """
-    PENDING_CV_STORAGE.mkdir(parents=True, exist_ok=True)
 
 
 def _safe_download_name(name: str | None, ext: str) -> str:
@@ -88,32 +74,6 @@ def _validate_cv_filename(filename: str | None) -> str:
         stem = Path(safe_name).stem[: 255 - len(ext)]
         safe_name = f"{stem}{ext}"
     return safe_name
-
-
-def _save_cv_file(candidate_id: str, filename: str, content: bytes) -> str:
-    """
-    Saves an uploaded CV under the candidate ID.
-    """
-    _ensure_cv_storage()
-    ext = Path(filename).suffix.lower()
-    if ext not in (".pdf", ".docx", ".txt"):
-        ext = ".pdf"
-    dest = CV_STORAGE / f"{candidate_id}{ext}"
-    dest.write_bytes(content)
-    return str(dest)
-
-
-def _save_pending_cv_file(task_id: str, filename: str, content: bytes) -> str:
-    """
-    Saves a queued CV upload under its task ID.
-    """
-    _ensure_pending_cv_storage()
-    ext = Path(filename).suffix.lower()
-    if ext not in (".pdf", ".docx", ".txt"):
-        ext = ".pdf"
-    dest = PENDING_CV_STORAGE / f"{task_id}{ext}"
-    dest.write_bytes(content)
-    return str(dest)
 
 
 def _get_cv_file_path(candidate_id: str) -> Path | None:
@@ -157,27 +117,6 @@ def _esco_skill_has_text_evidence(skill: str, cv_text: str) -> bool:
     """
     normalized_text = normalize_text_for_skill_matching(cv_text)
     return bool(normalized_text and skill_in_text(skill, normalized_text))
-
-
-def _apply_profile_to_candidate(candidate: Candidate, profile) -> None:
-    """
-    Copies parsed profile fields onto a candidate database model.
-    """
-    candidate.full_name = profile.full_name
-    candidate.email = profile.email
-    candidate.phone = profile.phone
-    candidate.skills = profile.skills
-    candidate.skills_detailed = [s.model_dump() for s in profile.skills_detailed] if profile.skills_detailed else None
-    candidate.experience = profile.experience
-    candidate.experience_entries = [e.model_dump() for e in profile.experience_entries] if profile.experience_entries else None
-    candidate.education = profile.education
-    candidate.education_entries = [e.model_dump() for e in profile.education_entries] if profile.education_entries else None
-    candidate.projects = profile.projects
-    candidate.negative_skills = profile.negative_skills or None
-    candidate.learning_skills = profile.learning_skills or None
-    candidate.uncatalogued_skills = profile.uncatalogued_skills or None
-    candidate.total_years_experience = profile.total_years_experience
-    candidate.raw_text = profile.raw_text
 
 
 def _candidate_display_skills(candidate: Candidate) -> list[str]:
@@ -261,71 +200,33 @@ async def _create_candidate_from_content(
         except Exception:
             logger.warning("ESCO enrichment skipped (not available)")
 
-    existing_candidate = None
-    if profile.email:
-        stmt = (
-            select(Candidate)
-            .where(Candidate.email == profile.email)
-            .order_by(Candidate.id.asc())
-        )
-        if created_by_user_id:
-            stmt = stmt.where(Candidate.created_by_user_id == created_by_user_id)
-        result = await session.execute(stmt)
-        existing_candidate = result.scalars().first()
-
-    if existing_candidate:
+    # Unique per owner + email: a concurrent upload of the same CV updates this row.
+    upsert = await upsert_candidate(
+        session,
+        profile=profile,
+        owner_id=created_by_user_id,
+        file_name=filename,
+        content=content,
+    )
+    candidate = upsert.candidate
+    if not upsert.created:
         logger.info(
             "Candidate already exists, updating from new CV",
-            extra={"email": profile.email, "candidate_id": existing_candidate.id},
+            extra={"candidate_id": candidate.id},
         )
-        _apply_profile_to_candidate(existing_candidate, profile)
-        existing_candidate.cv_file_name = filename
-        existing_candidate.cv_content = content
-        await session.commit()
-        _delete_cv_files(existing_candidate.id)
-        _save_cv_file(existing_candidate.id, filename, content)
-        await replace_candidate_skill_evidence(session, existing_candidate, commit=True)
-        try:
-            await _upsert_candidate_embedding(session, existing_candidate.id, profile)
-        except Exception:
-            logger.warning(
-                "Embedding update failed for existing candidate %s - candidate data saved",
-                existing_candidate.id,
-            )
-        schedule_refinement(existing_candidate)
-        cv_url = f"/api/v1/candidates/{existing_candidate.id}/cv"
-        return CandidateRecord(
-            candidate_id=existing_candidate.id,
-            cv_url=cv_url,
-            **profile.model_dump(),
-        )
-
-    candidate_id = str(uuid.uuid4())
-    candidate = Candidate(
-        id=candidate_id,
-        created_by_user_id=created_by_user_id,
-        cv_file_name=filename,
-        cv_content=content,
-    )
-    _apply_profile_to_candidate(candidate, profile)
-    session.add(candidate)
-    await session.commit()
-
-    _save_cv_file(candidate_id, filename, content)
+    cv_url = await write_cv_file(candidate.id, filename, content)
     await replace_candidate_skill_evidence(session, candidate, commit=True)
-
     try:
-        await _upsert_candidate_embedding(session, candidate_id, profile)
+        await _upsert_candidate_embedding(session, candidate.id, profile)
     except Exception:
         logger.warning(
-            "Embedding generation failed for candidate %s — candidate created without vector",
-            candidate_id,
+            "Embedding generation failed for candidate %s - candidate data saved",
+            candidate.id,
         )
 
     # Rule statuses are already saved; the LLM pass runs in the background worker.
     schedule_refinement(candidate)
-    cv_url = f"/api/v1/candidates/{candidate_id}/cv"
-    return CandidateRecord(candidate_id=candidate_id, cv_url=cv_url, **profile.model_dump())
+    return CandidateRecord(candidate_id=candidate.id, cv_url=cv_url, **profile.model_dump())
 
 
 async def _create_candidate_from_upload(
@@ -400,25 +301,58 @@ async def create_candidate_async(
     file: UploadFile = File(...),
     use_llm: bool = Query(default=False),
     current_user: User = Depends(require_any_role("owner", "admin", "recruiter", "candidate")),
+    session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, str]:
     """
     Queues a candidate CV upload for background processing.
     """
     try:
         content = await _read_upload_content(file)
-        task_id = str(uuid.uuid4())
-        file_path = _save_pending_cv_file(task_id, file.filename or "cv.pdf", content)
-        await enqueue_cv_processing(
-            cv_text=None,
-            file_name=file.filename or "cv.pdf",
-            use_llm=use_llm,
-            file_path=file_path,
-            task_id=task_id,
-            created_by_user_id=current_user.id,
-        )
-        return {"task_id": task_id, "status": "queued"}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    task_id = str(uuid.uuid4())
+    queued = await _queue_uploads(
+        session,
+        [PendingUpload(task_id, file.filename or "cv.pdf", content, current_user.id)],
+        use_llm=use_llm,
+    )
+    if queued[0].get("status") != "queued":
+        raise HTTPException(status_code=503, detail=queued[0]["error"])
+    return {"task_id": task_id, "status": "queued"}
+
+
+QUEUE_UNAVAILABLE_MESSAGE = "The CV could not be queued. Please try again shortly."
+
+
+async def _queue_uploads(
+    session: AsyncSession,
+    uploads: list[PendingUpload],
+    *,
+    use_llm: bool,
+) -> list[dict[str, str]]:
+    """
+    Stores uploads in the database, then enqueues one task per upload. The upload is
+    committed first so a worker can never claim a task whose file is not there yet;
+    an upload whose enqueue fails is deleted again.
+    """
+    await store_uploads(session, uploads)
+    results: list[dict[str, str]] = []
+    for upload in uploads:
+        try:
+            await enqueue_cv_processing(
+                cv_text=None,
+                file_name=upload.file_name,
+                use_llm=use_llm,
+                task_id=upload.task_id,
+                created_by_user_id=upload.created_by_user_id,
+                upload_stored=True,
+            )
+            results.append({"task_id": upload.task_id, "filename": upload.file_name, "status": "queued"})
+        except Exception:
+            logger.exception("CV task could not be queued", extra={"task_id": upload.task_id})
+            await delete_uploads(session, [upload.task_id])
+            results.append({"filename": upload.file_name, "status": "failed", "error": QUEUE_UNAVAILABLE_MESSAGE})
+    return results
 
 
 @router.post("/candidates/async/bulk")
@@ -426,6 +360,7 @@ async def create_candidates_async_bulk(
     files: list[UploadFile] = File(...),
     use_llm: bool = Query(default=False),
     current_user: User = Depends(require_any_role("owner", "admin", "recruiter")),
+    session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, object]:
     """
     Accepts a complete bulk upload in one request and queues each CV.
@@ -434,26 +369,19 @@ async def create_candidates_async_bulk(
     connection per CV while preserving background processing and progress
     reporting through the task IDs returned below.
     """
-    tasks: list[dict[str, str]] = []
+    slots: list[dict[str, str] | PendingUpload] = []
     for file in files:
         filename = file.filename or "cv.txt"
         try:
             content = await _read_upload_content(file)
-            task_id = str(uuid.uuid4())
-            file_path = _save_pending_cv_file(task_id, filename, content)
-            await enqueue_cv_processing(
-                cv_text=None,
-                file_name=filename,
-                use_llm=use_llm,
-                file_path=file_path,
-                task_id=task_id,
-                created_by_user_id=current_user.id,
-            )
-            tasks.append({"task_id": task_id, "filename": filename, "status": "queued"})
-        except (ValueError, RuntimeError) as exc:
+            slots.append(PendingUpload(str(uuid.uuid4()), filename, content, current_user.id))
+        except ValueError as exc:
             logger.warning("Bulk CV upload rejected", extra={"cv_filename": filename, "error": str(exc)})
-            tasks.append({"filename": filename, "status": "failed", "error": str(exc)})
+            slots.append({"filename": filename, "status": "failed", "error": str(exc)})
 
+    uploads = [slot for slot in slots if isinstance(slot, PendingUpload)]
+    queued = iter(await _queue_uploads(session, uploads, use_llm=use_llm) if uploads else [])
+    tasks = [next(queued) if isinstance(slot, PendingUpload) else slot for slot in slots]
     return {"status": "queued", "tasks": tasks}
 
 
