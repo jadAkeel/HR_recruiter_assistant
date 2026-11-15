@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements-prod.txt /app/requirements-prod.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --index-url https://download.pytorch.org/whl/cpu torch && \
     pip install -r /app/requirements-prod.txt
 
 COPY alembic.ini /app/alembic.ini
