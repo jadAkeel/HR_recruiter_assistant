@@ -24,6 +24,8 @@ COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY app /app/app
 COPY data /app/backend/data
 
+RUN python -c "import greenlet; from app.main import app"
+
 RUN useradd --create-home --shell /usr/sbin/nologin appuser \
     && mkdir -p /app/uploads /app/temp_audio \
     && chmod +x /app/docker-entrypoint.sh \
