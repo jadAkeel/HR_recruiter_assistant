@@ -234,7 +234,7 @@ export default function Jobs() {
                       <div className={`text-sm font-bold ${r.score >= 0.7 ? 'text-green-600' : r.score >= 0.4 ? 'text-yellow-600' : 'text-red-600'}`}>
                         {(r.score * 100).toFixed(1)}%
                       </div>
-                      {reasoning.estimated_years !== undefined && (
+                      {reasoning.estimated_years != null && (
                         <div className="text-xs text-gray-400">~{reasoning.estimated_years}y exp</div>
                       )}
                     </div>

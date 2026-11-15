@@ -21,6 +21,7 @@ COPY alembic.ini /app/alembic.ini
 COPY alembic /app/alembic
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY app /app/app
+COPY data /app/backend/data
 
 RUN useradd --create-home --shell /usr/sbin/nologin appuser \
     && mkdir -p /app/uploads /app/temp_audio \

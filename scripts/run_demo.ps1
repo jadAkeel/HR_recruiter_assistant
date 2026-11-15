@@ -5,8 +5,8 @@
 # Press any key in this window to stop the backend and frontend it started
 # (or pass -NoWait to leave them running and get the stop command printed).
 param(
-    [int]$BackendPort = 8000,
-    [int]$FrontendPort = 5173,
+    [ValidateRange(1, 65535)][int]$BackendPort = 8017,
+    [ValidateRange(1, 65535)][int]$FrontendPort = 5187,
     [string[]]$WarmupModels = @("llama3.2", "gemma3:4b"),
     [switch]$SkipWarmup,
     [switch]$NoOllama,
@@ -37,7 +37,11 @@ function Invoke-Native {
     param([scriptblock]$Command)
     $previous = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    try { & $Command 2>$null } finally { $ErrorActionPreference = $previous }
+    $local:LASTEXITCODE = 0
+    try { & $Command 2>$null } finally {
+        $script:LASTEXITCODE = $LASTEXITCODE
+        $ErrorActionPreference = $previous
+    }
 }
 
 function Test-CommandAvailable {
@@ -45,14 +49,131 @@ function Test-CommandAvailable {
     return [bool](Get-Command $Command -ErrorAction SilentlyContinue)
 }
 
-function Get-PortOwner {
+function Get-PortProcessIds {
     param([int]$Port)
-    $line = netstat -ano | Select-String "LISTENING" | Select-String ":$Port " | Select-Object -First 1
-    if (-not $line) { return $null }
-    $ownerPid = $line.Line.Trim().Split()[-1]
-    $proc = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue
-    if ($proc) { return "$($proc.ProcessName) (PID $ownerPid)" }
-    return "PID $ownerPid"
+    # Match the local endpoint exactly, including IPv6, and collect every listener.
+    netstat -ano -p tcp | ForEach-Object {
+        if ($_ -match "^\s*TCP\s+\S+:$Port\s+\S+\s+LISTENING\s+(\d+)\s*$") {
+            [int]$Matches[1]
+        }
+    } | Sort-Object -Unique
+}
+
+function Test-ProjectPort {
+    param([int]$Port, [string]$Service, [int[]]$ProcessIds)
+    # Absolute workspace paths identify even a server that is no longer responding.
+    $allInWorkspace = $true
+    foreach ($ownerPid in $ProcessIds) {
+        $metadata = Get-CimInstance Win32_Process -Filter "ProcessId = $ownerPid" -ErrorAction SilentlyContinue
+        if (-not $metadata.CommandLine -or $metadata.CommandLine -notmatch ([regex]::Escape($rootDir) + '(?:[\\/"\s]|$)')) {
+            $allInWorkspace = $false
+        }
+    }
+    if ($allInWorkspace) { return $true }
+
+    # npm/uvicorn may use relative command lines, or Windows may hide their metadata.
+    try {
+        if ($Service -eq "backend") {
+            $spec = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/openapi.json" -TimeoutSec 3
+            return $spec.info.title -eq "AI Recruiter Assistant"
+        }
+        $page = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port" -TimeoutSec 3
+        return $page.Content -match '<title>\s*AI Recruiter Assistant\s*</title>'
+    } catch { return $false }
+}
+
+function Clear-AppPorts {
+    # Validate both ports before stopping anything, so an unrelated app stays intact.
+    $services = @(
+        @{ Port = $BackendPort; Service = "backend" },
+        @{ Port = $FrontendPort; Service = "frontend" }
+    )
+    $toStop = @()
+    foreach ($service in $services) {
+        $owners = @(Get-PortProcessIds -Port $service.Port)
+        if ($owners.Count -eq 0) { continue }
+        if (-not (Test-ProjectPort -Port $service.Port -Service $service.Service -ProcessIds $owners)) {
+            throw "Port $($service.Port) is occupied by another or unrecognized app (PID $($owners -join ', ')). Stop it or choose another port."
+        }
+        foreach ($ownerPid in $owners) {
+            $process = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue
+            if ($process) { $toStop += $process }
+        }
+    }
+    foreach ($process in $toStop | Sort-Object Id -Unique) {
+        if ($process.HasExited) { continue }
+        Write-Info "Stopping previous $($process.ProcessName) (PID $($process.Id)) ..."
+        # Stop its children too (npm/Vite and uvicorn workers may hold the socket).
+        $null = Invoke-Native { taskkill /PID $process.Id /T /F }
+        if ($LASTEXITCODE -ne 0 -and (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)) {
+            throw "Windows could not stop PID $($process.Id). Run this launcher with the same permissions as the old servers (Administrator if they were started elevated)."
+        }
+    }
+    $deadline = (Get-Date).AddSeconds(10)
+    do {
+        $remaining = @($services | Where-Object { @(Get-PortProcessIds -Port $_.Port).Count -gt 0 })
+        if ($remaining.Count -eq 0) { return }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $deadline)
+    throw "Could not free project ports $($remaining.Port -join ', '). Run this launcher with the same permissions as the old servers."
+}
+
+function Test-DockerEngine {
+    # Bound each probe: a stopped engine must not leave docker info hanging forever.
+    $probe = New-Object System.Diagnostics.Process
+    $probe.StartInfo.FileName = (Get-Command docker -ErrorAction Stop).Source
+    $probe.StartInfo.Arguments = 'info --format {{.ServerVersion}}'
+    $probe.StartInfo.UseShellExecute = $false
+    $probe.StartInfo.CreateNoWindow = $true
+    $probe.StartInfo.RedirectStandardOutput = $true
+    $probe.StartInfo.RedirectStandardError = $true
+    try {
+        $null = $probe.Start()
+        if (-not $probe.WaitForExit(5000)) {
+            $probe.Kill()
+            return $false
+        }
+        return $probe.ExitCode -eq 0
+    } finally { $probe.Dispose() }
+}
+
+function Get-DockerDesktopPath {
+    $candidates = @(
+        "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe",
+        "$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function Start-DockerEngine {
+    param([int]$TimeoutSeconds = 120)
+    if (-not (Test-CommandAvailable "docker")) {
+        Write-Warn "Docker CLI is not installed; the backend will use its in-memory CV queue."
+        return $false
+    }
+    if (Test-DockerEngine) { return $true }
+    $desktopPath = Get-DockerDesktopPath
+    if (-not $desktopPath) {
+        Write-Warn "Docker Desktop was not found; the backend will use its in-memory CV queue."
+        return $false
+    }
+    Write-Info "Starting Docker Desktop; waiting up to $TimeoutSeconds seconds for its engine ..."
+    $null = Start-Process -WindowStyle Hidden -FilePath $desktopPath -PassThru
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $nextUpdate = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-DockerEngine) { return $true }
+        if ((Get-Date) -ge $nextUpdate) {
+            Write-Info "Still waiting for Docker Engine ..."
+            $nextUpdate = (Get-Date).AddSeconds(30)
+        }
+        Start-Sleep -Seconds 2
+    }
+    Write-Warn "Docker Engine did not become ready; the backend will use its in-memory CV queue."
+    return $false
 }
 
 function Wait-ForUrl {
@@ -95,13 +216,12 @@ if ($missing.Count -gt 0) {
     Write-Warn "Missing: $($missing -join ', ')"
     exit 1
 }
-foreach ($port in @($BackendPort, $FrontendPort)) {
-    $owner = Get-PortOwner -Port $port
-    if ($owner) {
-        Write-Warn "Port $port is already in use by $owner. Stop it first or pass another port."
-        exit 1
-    }
+if ($BackendPort -eq $FrontendPort) {
+    Write-Warn "BackendPort and FrontendPort must be different."
+    exit 1
 }
+Write-Step "Freeing project ports $BackendPort and $FrontendPort ..."
+Clear-AppPorts
 
 # ========== OLLAMA ==========
 if (-not $NoOllama) {
@@ -144,14 +264,7 @@ if (-not $NoOllama) {
 # ========== REDIS (optional) ==========
 if (-not $NoRedis) {
     Write-Step "Checking Redis (Docker) ..."
-    $dockerUp = $false
-    if (Test-CommandAvailable "docker") {
-        $null = Invoke-Native { docker info }
-        $dockerUp = ($LASTEXITCODE -eq 0)
-    }
-    if (-not $dockerUp) {
-        Write-Info "Docker Desktop is not running; the backend will use its in-memory CV queue."
-    } else {
+    if (Start-DockerEngine) {
         $existing = Invoke-Native { docker ps -a --filter "name=^demo-redis$" --format "{{.Status}}" }
         if (-not $existing) {
             $null = Invoke-Native { docker run -d --name demo-redis -p 6379:6379 redis:7-alpine }

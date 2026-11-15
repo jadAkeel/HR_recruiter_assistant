@@ -38,7 +38,7 @@ export interface MatchReasoning {
   matched_required?: string[];
   missing_required?: string[];
   matched_optional?: string[];
-  estimated_years?: number;
+  estimated_years?: number | null;
   overqualified?: boolean;
   used_cross_encoder?: boolean;
   scoring_model?: string;

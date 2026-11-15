@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import api, { warmApi } from '../../api/client';
 import { useAuth } from '../../context/auth';
-import { Upload, CheckCircle, Loader2, AlertCircle, Sparkles, FileText, ArrowRight } from 'lucide-react';
+import { Upload, CheckCircle, Loader2, AlertCircle, FileText, ArrowRight } from 'lucide-react';
 import type { CandidateUploadResult } from '../../types/api';
 import { getApiErrorMessage } from '../../utils/errors';
 
@@ -97,7 +97,6 @@ export default function UploadCV() {
                 className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
               />
               <span className="flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-amber-500" />
                 Enable Deep AI analysis (Ollama)
               </span>
             </label>

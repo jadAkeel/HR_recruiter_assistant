@@ -1,4 +1,35 @@
-# Deployment Guide / دليل النشر والتشغيل (Render)
+# Deployment Guide / دليل النشر والتشغيل (Render and Vercel)
+
+## Vercel frontend
+
+Deploy the `frontend` directory with the Vite preset, Node.js 24, `npm run build`,
+and output directory `dist`. `frontend/vercel.json` provides SPA deep links and
+forwards `/api/*` to the existing Render backend. This follows the
+[Vercel Vite SPA guidance](https://vercel.com/docs/frameworks/frontend/vite) and
+[external rewrite documentation](https://vercel.com/docs/routing/rewrites).
+
+Set these public build variables in Vercel for Production and Preview:
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_BASE_URL` | `/api/v1` |
+| `VITE_WS_BASE_URL` | `https://ai-recuriter-yoy5.onrender.com/api/v1` |
+
+WebSocket connections go directly to Render; the HTTP proxy does not proxy them.
+Allow the exact frontend origin in the backend's `CORS_ORIGINS_STR` and use it for
+`APP_BASE_URL` when generating interview links. Keep database credentials and JWT
+secrets on the backend. Never put secrets in `VITE_*` variables.
+
+The frontend is published at `https://ai-recruiter-assistant-tau.vercel.app`.
+Publishing the UI does not establish backend readiness: check `/api/v1/health`,
+`/api/v1/ready`, authentication, uploads, and matching against the live backend.
+
+For external PostgreSQL services requiring TLS, configure `PGSSLMODE` according to
+the database provider's instructions. Both asyncpg application connections and
+Alembic read this environment variable. A TLS error is not resolved until a live
+connection succeeds; do not replace the database or reset data to work around it.
+
+---
 
 This project is configured to be deployed on **Render** using a single-click blueprint setup.
 

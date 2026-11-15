@@ -8,7 +8,7 @@ const getApiBaseUrl = () => {
 const API_BASE_URL = getApiBaseUrl();
 
 function resolveApiBaseUrl(): URL {
-  return new URL(API_BASE_URL, window.location.origin);
+  return new URL(import.meta.env.VITE_WS_BASE_URL || API_BASE_URL, window.location.origin);
 }
 
 function resolveWebSocketApiBase(): string {

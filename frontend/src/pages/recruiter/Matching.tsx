@@ -699,7 +699,7 @@ export default function Matching() {
                       </span>
                     </div>
                     <div className="text-[10px] text-gray-400 space-y-0.5">
-                      {reasoning.estimated_years !== undefined && <div>~{reasoning.estimated_years}y exp</div>}
+                      {reasoning.estimated_years != null && <div>~{reasoning.estimated_years}y exp</div>}
                       {reasoning.skill_score !== undefined && <div>Skill score: {formatPct(reasoning.skill_score)}</div>}
                     </div>
                   </div>
@@ -780,7 +780,7 @@ export default function Matching() {
                             <span className="text-gray-500">Optional Skills</span>
                             <span className="font-medium">{formatPct(reasoning.optional_score)}</span>
                           </div>
-                          {reasoning.estimated_years !== undefined && (
+                          {reasoning.estimated_years != null && (
                             <div className="flex items-center justify-between text-xs">
                               <span className="text-gray-500">Experience</span>
                               <span className="font-medium">{reasoning.estimated_years}y</span>
@@ -801,7 +801,7 @@ export default function Matching() {
                         {optionalSkills.length > 0 && (
                           <li>• Brings {optionalSkills.length} optional skills: {optionalSkills.join(', ')}</li>
                         )}
-                        {reasoning.estimated_years !== undefined && reasoning.estimated_years > 0 && (
+                        {reasoning.estimated_years != null && reasoning.estimated_years > 0 && (
                           <li>• Has ~{reasoning.estimated_years} years of relevant experience</li>
                         )}
                       </ul>
@@ -879,7 +879,7 @@ export default function Matching() {
                   </div>
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div><span className="text-gray-500">Rank:</span> <span className="font-medium">#{previewCandidate.match.reasoning?.rank || '-'}</span></div>
-                    <div><span className="text-gray-500">Experience:</span> <span className="font-medium">{previewCandidate.match.reasoning?.estimated_years || '-'}y</span></div>
+                    <div><span className="text-gray-500">Experience:</span> <span className="font-medium">{previewCandidate.match.reasoning?.estimated_years != null ? `${previewCandidate.match.reasoning.estimated_years}y` : 'Unknown'}</span></div>
                     <div><span className="text-gray-500">Required Skills:</span> <span className="font-medium">{formatPct(previewCandidate.match.reasoning?.required_score)}</span></div>
                     <div><span className="text-gray-500">Optional Skills:</span> <span className="font-medium">{formatPct(previewCandidate.match.reasoning?.optional_score)}</span></div>
                   </div>

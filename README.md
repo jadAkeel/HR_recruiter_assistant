@@ -179,7 +179,7 @@ python -m venv .venv
 .venv\Scripts\activate  # Windows
 pip install -r requirements.txt
 
-uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8017
 ```
 
 #### Frontend
@@ -190,22 +190,34 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://127.0.0.1:5187. The frontend uses port 5187 and proxies `/api` to
+`http://127.0.0.1:8017` by default. It stops if its port is already occupied.
+Set `APP_BASE_URL=http://127.0.0.1:5187` in `backend/.env` for local interview links.
+`VITE_API_PROXY_TARGET` can override the backend target when needed.
 
 ### Local demo (one command)
 
 ```powershell
 cd backend; python scripts/download_models.py   # once: pre-fetch embedding + whisper weights
-cd ..; powershell -ExecutionPolicy Bypass -File scripts
-un_demo.ps1
+cd ..
+powershell -ExecutionPolicy Bypass -File .\scripts\run_demo.ps1
 ```
 
-`scripts/run_demo.ps1` checks Ollama (and starts `ollama serve` if needed), then warms up
+`scripts/run_demo.ps1` frees ports `8017` (backend) and `5187` (frontend) by stopping previous
+instances of this project; it refuses to stop an unrelated or unrecognized app. Override
+the ports with `-BackendPort` and `-FrontendPort` when needed. It checks Ollama
+(and starts `ollama serve` if needed), then warms up
 `llama3.2` and `gemma3:4b` (a first CPU load takes ~25s each). If Docker Desktop is running, it
-starts or reuses a `demo-redis` container. Then it starts the backend on `:8000` and the frontend
-(`npm run dev`) on `:5173`, and prints `/api/v1/ready`. Useful flags: `-SkipWarmup`, `-NoRedis`,
+starts or reuses a `demo-redis` container. If Docker Engine is stopped, it opens Docker Desktop
+automatically and waits up to 120 seconds for the engine. If Docker is missing or fails to
+start, it reports the problem and continues with the development in-memory queue.
+Then it starts the backend on `:8017` and the frontend (`npm run dev`) on `:5187`, and prints
+`/api/v1/ready`. Useful flags: `-SkipWarmup`, `-NoRedis` (skip Docker/Redis startup),
 `-NoOllama`, and `-NoWait` (leave the services running and print the stop command). It uses the
 database from `backend/.env`.
+
+If the old servers were started as Administrator, run the launcher from an
+Administrator PowerShell too; Windows otherwise prevents it from freeing their ports.
 
 ### Production
 
