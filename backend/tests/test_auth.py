@@ -1,6 +1,7 @@
 import uuid
 import asyncio
 import pytest
+import bcrypt
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
@@ -9,6 +10,48 @@ from app.core.config import settings
 from app.core.db import SessionLocal, init_db
 from app.main import create_app
 from app.models.user import User
+from app.services.auth import hash_password, verify_password
+
+
+@pytest.mark.parametrize("password", ["a" * 80, "س" * 40])
+def test_password_verification_checks_bytes_beyond_bcrypt_limit(password: str) -> None:
+    hashed = hash_password(password)
+    assert verify_password(password, hashed)
+    assert not verify_password(password[:-1] + "b", hashed)
+
+
+def test_legacy_bcrypt_credentials_remain_compatible() -> None:
+    password = "legacy-test-password"
+    hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    assert verify_password(password, hashed)
+    assert not verify_password("wrong-password", hashed)
+
+
+def test_successful_legacy_login_upgrades_password_hash() -> None:
+    email = f"legacy-hash-{uuid.uuid4().hex[:8]}@example.com"
+    password = "legacy-test-password"
+    legacy_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+    async def seed() -> None:
+        await init_db()
+        async with SessionLocal() as session:
+            session.add(User(id=uuid.uuid4().hex, email=email, password_hash=legacy_hash, full_name="Legacy User", role="owner"))
+            await session.commit()
+
+    asyncio.run(seed())
+    with TestClient(create_app()) as client:
+        response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+        assert response.status_code == 200
+
+    async def saved_hash() -> str:
+        async with SessionLocal() as session:
+            return (await session.execute(select(User.password_hash).where(User.email == email))).scalar_one()
+
+    upgraded = asyncio.run(saved_hash())
+    assert upgraded != legacy_hash
+    assert upgraded.startswith("$bcrypt-sha256$")
+    assert verify_password(password, upgraded)
+    assert not verify_password("wrong-password", upgraded)
 
 
 @pytest.mark.parametrize("full_name", ["   ", "\t\n", ""])

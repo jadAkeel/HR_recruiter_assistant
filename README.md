@@ -125,6 +125,7 @@ scripts/                   Optional local launch and backup helpers
 
 - Matching quality depends on extraction, job descriptions and model configuration. Review evidence and false positives before relying on a score.
 - PostgreSQL and Redis are required for production. SQLite, in-memory queues and hash embeddings are development tools.
+- Password hashing covers the full input using bcrypt-sha256. Existing bcrypt hashes remain compatible and are upgraded after a successful login.
 - JWT refresh issues new tokens but does not revoke an earlier refresh token. Logout clears the browser session; it is not server-side token revocation.
 - OCR needs Tesseract and Poppler. Speech needs a configured provider; WebRTC needs supported browsers and network connectivity. These are separate from the text workflow.
 - Start with a single CV worker on a small host. Each additional worker process loads its own model, increasing memory use. No production throughput or model-accuracy guarantee is claimed.

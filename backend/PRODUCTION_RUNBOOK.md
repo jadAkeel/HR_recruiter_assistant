@@ -1,6 +1,13 @@
 # Production Runbook
 
-This runbook covers the minimum paid-pilot operating procedures for the AI Hiring Copilot backend.
+Operating procedures for the HR Recruiter Assistant backend.
+
+## Password hash compatibility
+
+New passwords use bcrypt-sha256 so verification covers the full password. Existing
+bcrypt hashes still verify and upgrade after a successful login. Keep support for
+both formats in any rollback: older bcrypt-only code cannot verify upgraded hashes.
+This change does not require a database schema migration or a password reset.
 
 ## Startup Gate
 

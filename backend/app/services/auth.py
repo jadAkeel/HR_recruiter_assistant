@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 from jose import JWTError, jwt
+from passlib.hash import bcrypt_sha256
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,13 +25,9 @@ def normalize_email(email: str) -> str:
 
 def hash_password(password: str) -> str:
     """
-    Hashes a password for safe storage.
+    Hashes the complete password without bcrypt's 72-byte truncation.
     """
-    # Truncate password to 72 bytes (bcrypt algorithm limit) to prevent errors
-    password_bytes = password.encode('utf-8')[:72]
-    salt = bcrypt.gensalt()
-    hashed = bcrypt.hashpw(password_bytes, salt)
-    return hashed.decode('utf-8')
+    return bcrypt_sha256.hash(password)
 
 
 def verify_password(plain: str, hashed: str) -> bool:
@@ -38,6 +35,10 @@ def verify_password(plain: str, hashed: str) -> bool:
     Checks a plain password against a stored password hash.
     """
     try:
+        if bcrypt_sha256.identify(hashed):
+            return bcrypt_sha256.verify(plain, hashed)
+        # Existing bcrypt credentials remain valid until a successful login
+        # upgrades them to the full-password format.
         plain_bytes = plain.encode('utf-8')[:72]
         hashed_bytes = hashed.encode('utf-8')
         return bcrypt.checkpw(plain_bytes, hashed_bytes)
@@ -159,8 +160,13 @@ async def authenticate_user(session: AsyncSession, email: str, password: str) ->
     user = result.scalar_one_or_none()
     if user is None or not verify_password(password, user.password_hash):
         return None
-    if user.role != "owner":
+    upgrade_hash = not bcrypt_sha256.identify(user.password_hash)
+    normalize_role = user.role != "owner"
+    if upgrade_hash:
+        user.password_hash = hash_password(password)
+    if normalize_role:
         user.role = "owner"
+    if upgrade_hash or normalize_role:
         await session.commit()
         await session.refresh(user)
     return user

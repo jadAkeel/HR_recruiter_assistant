@@ -16,9 +16,11 @@ On 10 December 2026, the active free database was `ai-recruiter-upwork-demo`, ex
 
 [Render's Free documentation](https://render.com/docs/free) states that a free web service sleeps after 15 minutes without inbound traffic. Waking it can take about a minute. Free PostgreSQL expires 30 days after creation, and local files are ephemeral. Multiple accounts do not remove these per-service constraints.
 
-The current hosting constraint is free services only, with cold starts accepted. An immediately available demo would require a different hosting decision; no paid upgrade is authorized. Select the instance size from measured model memory, not just the minimum price. A single MiniLM model and one CV worker are the starting point; loading multilingual or speech models increases memory. Review current [Render pricing](https://render.com/pricing) before provisioning or upgrading.
+The selected setup is Render only, using free services with cold starts accepted. Neon and other external database providers are outside the chosen setup. An immediately available demo would require a different hosting decision; no paid upgrade is authorized. Select the instance size from measured model memory, not just the minimum price. A single MiniLM model and one CV worker are the starting point; loading multilingual or speech models increases memory. Review current [Render pricing](https://render.com/pricing) before provisioning or upgrading.
 
 The health-ping workflow is manual only. The blueprint disables in-process keep-alive, and the application requires explicit `KEEP_ALIVE_ENABLED=true` to start it. Detecting a Render hostname alone does not enable it. Background pings do not provide an uptime guarantee and can consume the shared free-hour budget.
+
+Free Render PostgreSQL does not renew. Before the current database expires, a replacement database must be prepared and connected if the demo is to keep working, even when its test data is disposable. Replacement or deletion of the current database has not been performed.
 
 Before moving between accounts, inventory the service, database expiry, Redis, environment-variable names, deployed commit, CORS origins and public URLs. Back up existing data and keep credentials out of source control. Test the replacement before switching the frontend. Do not delete the old deployment until the cutover is verified.
 

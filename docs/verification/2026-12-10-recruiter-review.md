@@ -22,13 +22,17 @@ The code has meaningful automated coverage and concrete domain rules. Removing d
 ## Changes
 
 - Rewrote root, backend, frontend and deployment guides in English with verified capabilities, local commands and limits.
-- Added a dependency/verification workflow for backend tests/lint and frontend tests/lint/build. It has not yet run on GitHub.
+- Added a dependency/verification workflow for backend tests/lint and frontend tests/lint/build. GitHub verification passed on revision `4990dc6`, including the PostgreSQL migration and storage checks. Final authentication changes are being checked separately.
 - Consolidated development requirements around the production requirements file.
 - Updated compatible npm dependencies through `npm audit fix --ignore-scripts`, without a forced major-version change.
+- Regenerated the lockfile with npm 11.21.3 to include platform-dependent WASI peers missing under older npm; fresh `npm ci` and Linux frontend CI pass.
+- Selected the existing E4/E7/E9/F lint contract explicitly after Ruff expanded its defaults. Newer style recommendations are not silently treated as previously enforced checks.
+- Corrected the legacy-data fixture to flush its referenced user before candidate insertion, retaining foreign-key validation and all assertions. Removed unsupported SQLite URI options; WAL remains configured by initialization.
 - Preserved the existing matching API imports while moving deterministic scoring into `matching_scoring.py`.
 - Made embedding writes atomic on SQLite/PostgreSQL and restored failed sessions before optional embedding-error cleanup.
 - Recognized Optional / Optional skills / Optional qualifications headers, including inline descriptions.
 - Rejected blank normalized registration names and rendered API validation messages safely.
+- Reproduced bcrypt truncation accepting a different suffix after byte 72. New hashes use the existing Passlib bcrypt-sha256 handler; old hashes still verify and upgrade only after a successful login, with ASCII/Unicode and legacy-account regressions.
 - Associated authentication labels with inputs; kept logout limited to authentication tokens.
 - Added bounded refresh/session requests and an explicit reconnect/retry UI instead of indefinite automatic session retries.
 - Kept one authentication guard around the workspace routes; removed unreachable legacy candidate pages and unused React/Vite template assets.
@@ -41,9 +45,10 @@ The code has meaningful automated coverage and concrete domain rules. Removing d
 | --- | --- |
 | Baseline backend suite | 258 passed |
 | Reproduction | Six optional-header cases failed before the parser fix; full-suite run exposed the concurrent embedding / failed-session bug |
-| Final backend suite | 272 passed in 88.88 seconds; no skips |
+| Final backend suite | 276 passed in 82.87 seconds; no skips |
 | Focused regression suite | 40 passed, covering CV parsing, upload flow, vector writes and worker failure recovery |
-| Backend Ruff | Passed |
+| Authentication regressions | 12 passed, including full-length Unicode passwords and legacy hash upgrade |
+| Backend Ruff | Passed; project explicitly selects E4/E7/E9/F for consistent local/CI rules |
 | Frontend TypeScript/Vite production build | Passed |
 | Frontend ESLint | Passed |
 | Frontend Node tests | 4 passed |
@@ -51,7 +56,7 @@ The code has meaningful automated coverage and concrete domain rules. Removing d
 | Documentation links | No missing relative link targets in the four rewritten guides |
 | YAML parse / Git whitespace check | Passed |
 
-Backend tests ran on Python 3.12 with SQLite, rule parsing, hash embeddings and model downloads disabled. The PostgreSQL conflict-update path was not exercised against a separate PostgreSQL instance. A deployed PostgreSQL smoke check remains necessary before release.
+Backend tests ran on Python 3.12 with SQLite, rule parsing, hash embeddings and model downloads disabled. GitHub Actions provisioned a disposable PostgreSQL 16/pgvector service, applied all migrations and passed the seven vector-store/CV-worker regressions on `4990dc6`. It stopped the service after the job. The final authentication revision still needs the same CI check.
 
 ### Browser checks
 
@@ -69,18 +74,18 @@ Verified Render identity: Jad Akil, `jadakeel05@gmail.com`. API `AI-recuriter` i
 
 Database `ai-recruiter-upwork-demo` is Free and available, expiring **15 December 2026 at 14:27 UTC**. Render's 30-day free database lifetime does not renew. Only the web-service free-hour allowance resets monthly. Standard outbound SMTP ports are blocked on Render Free, so the current Gmail SMTP invitation route cannot be assumed functional.
 
-The user requires free services only and accepts cold starts. Proposed keeping the API/frontend and moving PostgreSQL to Neon Free; explained the data movement and its reason. The user has not approved that migration. Neon is signed out. No database, credentials or CVs were transferred, no new account was created, and no plan was upgraded.
+The user requires Render only, free services, and accepts cold starts. External database hosting was explicitly declined. No database, credentials or CVs were transferred, no new account was created, and no plan was upgraded. A replacement Render database remains necessary before expiry for continued functionality, even if demo data is disposable.
 
 ## Release and resume point
 
 1. Review this branch against deployed baseline `7d29d5b`; keep the 27 earlier commits distinct from this review's changes.
 2. Publish/review the candidate and separately decide how to synchronize the default branch. Do not silently merge the older branch.
-3. Resolve the free database before 15 December: an explicitly approved durable external free PostgreSQL service, or a Render-only plan that acknowledges database expiry and data migration.
-4. Smoke-test the candidate against PostgreSQL before deploying. Recheck actual LLM, invitations, voice/video and production settings separately; they are not covered by the local UI checks.
+3. Prepare a Render-only free database replacement before 15 December, acknowledging the new database lifetime and any data transfer/reset. External database providers are excluded.
+4. Recheck the final candidate against the disposable PostgreSQL CI service before deploying. Recheck actual LLM, invitations, voice/video and production settings separately; they are not covered by the local UI checks.
 5. Verify the chosen live frontend and backend commit, URLs, workspace isolation and uploaded-file persistence after release.
 
 ## Resource ownership and cleanup
 
 Owned local API processes: 16952, 3160, 12620; Vite: 20120, 17344; temporary outage server: 5512. Earlier instances and the outage server were stopped before replacement. Final API PID 12620 and Vite PID 17344 were stopped; owned descendants were included. Verified zero owned processes and zero listeners on ports 8027/5197. All four task-owned browser tabs were closed. The temporary outage helper file was removed.
 
-Only four task-owned browser tabs were opened: public frontend, health/readiness, local test app and Neon login. No WSL, Docker, Ollama, delegate relay, startup hook or persistent helper was started. PIDs above are historical evidence, not permission to terminate a later process with a reused PID. A final command-line/ownership scan found no task runtime and no task-port listeners; an unrelated application that reused an earlier PID was preserved.
+Only four task-owned browser tabs were opened: public frontend, health/readiness, local test app and Neon login. No WSL distribution, Docker engine, Ollama, delegate relay, startup hook or persistent helper was started. The Docker engine was already serving unrelated Artex containers. A task-owned local pgvector image pull was cancelled before creating a container; PostgreSQL verification instead ran in an ephemeral GitHub Actions service. The owned Docker CLI exited, no task-owned local container remains, and both pre-existing Artex containers were preserved. Temporary lockfile-repair and smoke-helper files were removed. PIDs above are historical evidence, not permission to terminate a later process with a reused PID. A final command-line/ownership scan found no task runtime and no task-port listeners; an unrelated application that reused an earlier PID was preserved.
