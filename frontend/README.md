@@ -4,7 +4,7 @@ React 19 and TypeScript application built with Vite and Tailwind CSS. It provide
 
 ## Development
 
-Use Node.js 24. From this directory:
+Use Node.js 24. The lockfile was resolved with npm 11.21.3 to include optional WASI peer dependencies across platforms; use that npm version when regenerating it. From this directory:
 
 ```powershell
 npm ci
