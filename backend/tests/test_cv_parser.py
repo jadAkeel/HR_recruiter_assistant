@@ -191,6 +191,15 @@ def test_job_title_stops_at_first_sentence_or_header() -> None:
     assert not title.endswith(" ")
 
 
+@pytest.mark.parametrize("header", ["Optional skills", "Optional qualifications", "Optional"])
+@pytest.mark.parametrize("separator", ["\n", " "])
+def test_optional_headers_do_not_become_required_skills(header: str, separator: str) -> None:
+    text = f"Junior Developer{separator}Required skills: Python, FastAPI.{separator}{header}: Docker."
+    profile = parse_job_description(text)
+    assert set(profile.required_skills) == {"python", "fastapi"}
+    assert profile.optional_skills == ["docker"]
+
+
 def test_bonus_phrase_needs_word_start() -> None:
     """
     Checks that words like "surplus" do not mark a sentence as optional.

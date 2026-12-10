@@ -30,7 +30,10 @@ class RegisterRequest(BaseModel):
         """
         Normalizes a user full name.
         """
-        return " ".join(value.strip().split())
+        normalized = " ".join(value.strip().split())
+        if not normalized:
+            raise ValueError("Full name must not be blank")
+        return normalized
 
 
 class LoginRequest(BaseModel):

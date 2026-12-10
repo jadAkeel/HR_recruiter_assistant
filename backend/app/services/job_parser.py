@@ -12,7 +12,7 @@ _REQUIRED_KEYWORDS = (
     r"requirements|required skills|required qualifications|required|must[- ]have|minimum qualifications"
 )
 _OPTIONAL_KEYWORDS = (
-    r"nice[- ]to[- ]have|good to have|preferred qualifications|preferred|bonus|desirable"
+    r"optional skills|optional qualifications|optional|nice[- ]to[- ]have|good to have|preferred qualifications|preferred|bonus|desirable"
 )
 _OTHER_SECTION_KEYWORDS = r"responsibilities|about|benefits|overview|summary"
 

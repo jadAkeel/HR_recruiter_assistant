@@ -13,6 +13,8 @@ export interface AuthContextType {
   register: (email: string, password: string, full_name: string) => Promise<User>;
   logout: () => void;
   loading: boolean;
+  sessionError: string;
+  retrySession: () => void;
 }
 
 export const AuthContext = createContext<AuthContextType | null>(null);

@@ -559,7 +559,6 @@ def get_embedding_service() -> EmbeddingProvider:
     """
     Creates and caches the configured embedding service chain.
     """
-    provider = settings.embedding_provider.lower()
     if settings.use_multilingual_embedding:
         return get_multilingual_embedding_service()
     if settings.auto_detect_lang:

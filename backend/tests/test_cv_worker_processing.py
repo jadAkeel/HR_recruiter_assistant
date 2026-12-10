@@ -99,3 +99,34 @@ async def test_rule_based_enhanced_parse_runs_off_the_event_loop(monkeypatch) ->
     profile = await parser.parse_async("Thread Candidate\nthread@example.com\nSkills\nPython, Docker")
 
     assert "python" in profile.skills
+
+
+@pytest.mark.asyncio
+async def test_optional_embedding_failure_does_not_fail_a_saved_cv(monkeypatch, tmp_path) -> None:
+    from app.models.embedding import Embedding
+    from app.services import candidate_text
+    from app.services.cv_ingest import process_queued_cv
+
+    await init_db()
+    monkeypatch.setattr(settings, "cv_storage_path", str(tmp_path))
+    email = f"embedding-failure-{uuid.uuid4().hex[:8]}@example.com"
+
+    async def conflicting_embedding(session, candidate_id, profile):
+        # Put the session in the same failed-transaction state as a real unique
+        # constraint failure, rather than raising a plain mocked exception.
+        for _ in range(2):
+            session.add(Embedding(
+                entity_type="candidate", entity_id=candidate_id,
+                embedding_json=[0.1] * settings.embedding_dimension, is_fallback=True,
+            ))
+        await session.flush()
+
+    monkeypatch.setattr(candidate_text, "upsert_candidate_embedding", conflicting_embedding)
+    result = await process_queued_cv(
+        f"Saved Candidate\n{email}\nSkills\nPython, FastAPI", "candidate.txt", False,
+    )
+    assert result["status"] == "created"
+    async with SessionLocal() as session:
+        candidate = await session.get(Candidate, result["candidate_id"])
+        assert candidate.email == email
+        assert "python" in candidate.skills

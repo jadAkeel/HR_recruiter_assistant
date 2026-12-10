@@ -10,6 +10,8 @@ export default function Jobs() {
   const { user } = useAuth();
   const isCandidate = user?.role === 'candidate';
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [description, setDescription] = useState('');
   const [editingJob, setEditingJob] = useState<Job | null>(null);
@@ -25,11 +27,15 @@ export default function Jobs() {
   const [candidates, setCandidates] = useState<Record<string, Candidate>>({});
 
   const loadJobs = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
       const { data } = await api.get<Job[]>('/jobs');
       setJobs(Array.isArray(data) ? data : []);
     } catch {
-      setJobs([]);
+      setLoadError('Could not load jobs. Please try again.');
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -127,6 +133,12 @@ export default function Jobs() {
 
   return (
     <div>
+      {loadError && (
+        <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {loadError} <button onClick={() => void loadJobs()} className="font-medium underline">Retry</button>
+        </div>
+      )}
+      {loading && <p role="status" className="mb-4 text-sm text-gray-500">Loading jobs...</p>}
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">{isCandidate ? 'Job Posts' : 'Jobs'}</h1>
         {!isCandidate && (
@@ -297,7 +309,7 @@ export default function Jobs() {
             </div>
           </div>
         ))}
-        {jobs.length === 0 && <p className="text-gray-400 text-center py-8">{isCandidate ? 'No job posts are available yet.' : 'No jobs yet. Create your first job posting.'}</p>}
+        {!loading && !loadError && jobs.length === 0 && <p className="text-gray-400 text-center py-8">{isCandidate ? 'No job posts are available yet.' : 'No jobs yet. Create your first job posting.'}</p>}
       </div>
     </div>
   );

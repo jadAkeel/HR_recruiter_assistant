@@ -214,7 +214,7 @@ async def delete_job(
     """
     Deletes a job and related matches, interviews, reports, and embeddings.
     """
-    job = await ensure_job_access(session, current_user, job_id)
+    await ensure_job_access(session, current_user, job_id)
 
     await session.execute(delete(MatchResult).where(MatchResult.job_id == job_id))
     await session.execute(delete(SkillFeedback).where(SkillFeedback.job_id == job_id))

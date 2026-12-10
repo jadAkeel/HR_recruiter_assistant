@@ -2,7 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/auth';
 import { Layout } from './components/Layout';
-import { ProtectedRoute } from './components/ProtectedRoute';
+import { ProtectedRoute, SessionStatus } from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import RecruiterDashboard from './pages/recruiter/Dashboard';
@@ -21,11 +21,7 @@ import VideoInterview from './pages/VideoInterview';
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-b-blue-600" />
-      </div>
-    );
+    return <SessionStatus />;
   }
   if (!user) return <Navigate to="/login" replace />;
   return <Navigate to="/dashboard" replace />;
@@ -41,15 +37,15 @@ function App() {
           <Route path="/" element={<HomeRedirect />} />
 
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            <Route path="/dashboard" element={<ProtectedRoute><RecruiterDashboard /></ProtectedRoute>} />
-            <Route path="/jobs" element={<ProtectedRoute><Jobs /></ProtectedRoute>} />
-            <Route path="/candidates" element={<ProtectedRoute><Candidates /></ProtectedRoute>} />
-            <Route path="/bulk-upload" element={<ProtectedRoute><BulkUpload /></ProtectedRoute>} />
-            <Route path="/matching" element={<ProtectedRoute><Matching /></ProtectedRoute>} />
-            <Route path="/match-results" element={<ProtectedRoute><MatchResults /></ProtectedRoute>} />
-            <Route path="/interviews" element={<ProtectedRoute><RecruiterInterviews /></ProtectedRoute>} />
-            <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
-            <Route path="/upload-cv" element={<ProtectedRoute><UploadCV /></ProtectedRoute>} />
+            <Route path="/dashboard" element={<RecruiterDashboard />} />
+            <Route path="/jobs" element={<Jobs />} />
+            <Route path="/candidates" element={<Candidates />} />
+            <Route path="/bulk-upload" element={<BulkUpload />} />
+            <Route path="/matching" element={<Matching />} />
+            <Route path="/match-results" element={<MatchResults />} />
+            <Route path="/interviews" element={<RecruiterInterviews />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/upload-cv" element={<UploadCV />} />
           </Route>
           <Route path="/interview/:session_id" element={<PublicInterview />} />
           <Route path="/interview/live/:session_id" element={<LiveInterview />} />

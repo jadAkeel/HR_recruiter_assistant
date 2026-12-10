@@ -1,16 +1,10 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
+import { normalizeApiBaseUrl } from './urls';
 
 type RetriableRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
-const getApiBaseUrl = () => {
-  let url = import.meta.env.VITE_API_BASE_URL || '/api/v1';
-  if (url.startsWith('http') && !url.endsWith('/api/v1')) {
-    url = url.replace(/\/$/, '') + '/api/v1';
-  }
-  return url;
-};
-export const API_BASE_URL = getApiBaseUrl();
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 let refreshPromise: Promise<string> | null = null;
 let warmupPromise: Promise<void> | null = null;
 let lastWarmupAt = 0;
@@ -71,7 +65,7 @@ api.interceptors.response.use(
         try {
           if (!refreshPromise) {
             refreshPromise = axios
-              .post(`${API_BASE_URL}/auth/refresh`, { refresh_token: refreshToken })
+              .post(`${API_BASE_URL}/auth/refresh`, { refresh_token: refreshToken }, { timeout: 15_000 })
               .then(({ data }) => {
                 localStorage.setItem('access_token', data.access_token);
                 localStorage.setItem('refresh_token', data.refresh_token);
@@ -87,13 +81,15 @@ api.interceptors.response.use(
         } catch (refreshError) {
           const refreshStatus = axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined;
           if (refreshStatus === 400 || refreshStatus === 401 || refreshStatus === 403) {
-            localStorage.clear();
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
             window.location.href = '/login';
           }
           return Promise.reject(refreshError);
         }
       } else {
-        localStorage.clear();
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
         window.location.href = '/login';
       }
     }

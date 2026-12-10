@@ -36,9 +36,9 @@ def _resolve_keep_alive_url() -> str | None:
 
 def _should_run_keep_alive() -> bool:
     """
-    Enables keep-alive when explicitly configured or when running on Render.
+    Enables keep-alive only when explicitly configured.
     """
-    return settings.keep_alive_enabled or bool(os.environ.get("RENDER_EXTERNAL_HOSTNAME"))
+    return settings.keep_alive_enabled
 
 
 async def _keep_alive_worker() -> None:

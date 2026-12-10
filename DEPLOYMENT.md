@@ -1,271 +1,97 @@
-# Deployment Guide / دليل النشر والتشغيل (Render and Vercel)
+# Deployment guide
 
-## Vercel frontend
+The current portfolio frontend is on Vercel and the API is on Render. `render.yaml` describes an alternative complete Render stack; applying it creates resources and does not update an unrelated manually configured service.
 
-Deploy the `frontend` directory with the Vite preset, Node.js 24, `npm run build`,
-and output directory `dist`. `frontend/vercel.json` provides SPA deep links and
-forwards `/api/*` to the existing Render backend. This follows the
-[Vercel Vite SPA guidance](https://vercel.com/docs/frameworks/frontend/vite) and
-[external rewrite documentation](https://vercel.com/docs/routing/rewrites).
+## Existing demo
 
-Set these public build variables in Vercel for Production and Preview:
-
-| Variable | Value |
+| Component | Public URL |
 | --- | --- |
-| `VITE_API_BASE_URL` | `/api/v1` |
-| `VITE_WS_BASE_URL` | `https://ai-recuriter-yoy5.onrender.com/api/v1` |
+| Frontend | https://ai-recruiter-assistant-tau.vercel.app |
+| API liveness | https://ai-recuriter-yoy5.onrender.com/api/v1/health |
+| Dependency readiness | https://ai-recuriter-yoy5.onrender.com/api/v1/ready |
 
-WebSocket connections go directly to Render; the HTTP proxy does not proxy them.
-Allow the exact frontend origin in the backend's `CORS_ORIGINS_STR` and use it for
-`APP_BASE_URL` when generating interview links. Keep database credentials and JWT
-secrets on the backend. Never put secrets in `VITE_*` variables.
+On 10 December 2026, the active free database was `ai-recruiter-upwork-demo`, expiring on 15 December 2026 at 14:27 UTC. Database, Redis and real MiniLM embeddings reported ready. The deployed `rule` LLM provider reported degraded in production. Health alone does not establish a working interview, valid provider credentials or model quality.
 
-The frontend is published at `https://ai-recruiter-assistant-tau.vercel.app`.
-Publishing the UI does not establish backend readiness: check `/api/v1/health`,
-`/api/v1/ready`, authentication, uploads, and matching against the live backend.
+## Availability and cost
 
-For external PostgreSQL services requiring TLS, configure `PGSSLMODE` according to
-the database provider's instructions. Both asyncpg application connections and
-Alembic read this environment variable. A TLS error is not resolved until a live
-connection succeeds; do not replace the database or reset data to work around it.
+[Render's Free documentation](https://render.com/docs/free) states that a free web service sleeps after 15 minutes without inbound traffic. Waking it can take about a minute. Free PostgreSQL expires 30 days after creation, and local files are ephemeral. Multiple accounts do not remove these per-service constraints.
 
----
+The current hosting constraint is free services only, with cold starts accepted. An immediately available demo would require a different hosting decision; no paid upgrade is authorized. Select the instance size from measured model memory, not just the minimum price. A single MiniLM model and one CV worker are the starting point; loading multilingual or speech models increases memory. Review current [Render pricing](https://render.com/pricing) before provisioning or upgrading.
 
-This project is configured to be deployed on **Render** using a single-click blueprint setup.
+The health-ping workflow is manual only. The blueprint disables in-process keep-alive, and the application requires explicit `KEEP_ALIVE_ENABLED=true` to start it. Detecting a Render hostname alone does not enable it. Background pings do not provide an uptime guarantee and can consume the shared free-hour budget.
 
-يحتوي هذا المشروع على تهيئة جاهزة للنشر المباشر على منصة **Render** باستخدام ملف الـ Blueprint (`render.yaml`).
+Before moving between accounts, inventory the service, database expiry, Redis, environment-variable names, deployed commit, CORS origins and public URLs. Back up existing data and keep credentials out of source control. Test the replacement before switching the frontend. Do not delete the old deployment until the cutover is verified.
 
----
+## Backend settings
 
-## 🛠️ Deployment Steps / خطوات النشر
+Set these on the API service. Never put backend secrets in the frontend.
 
-### 1. Update GitHub / تحديث مستودع جيت هاب
-The changes have been pushed to your GitHub repository:
-`https://github.com/jadAkeel/HR_recruiter_assistant.git`
-
-تم تحديث ورفع كافة التعديلات إلى مستودع GitHub الخاص بك.
-
-### 2. Deploy on Render / النشر على Render
-1. Go to the [Render Dashboard](https://dashboard.render.com/).
-2. Click **New** (top right) and select **Blueprint**.
-3. Connect your GitHub account and select the **HR_recruiter_assistant** repository.
-4. Render will automatically detect the `render.yaml` blueprint. Click **Apply**.
-5. Render will now provision:
-   - A PostgreSQL Database (with `pgvector` support).
-   - A Redis Instance (for task queuing).
-   - FastAPI Backend Web Service.
-   - Vite React Frontend Static Site.
-
-1. توجه إلى [لوحة تحكم Render](https://dashboard.render.com/).
-2. اضغط على زر **New** في أعلى اليمين واختر **Blueprint**.
-3. قم بربط حساب GitHub الخاص بك واختيار مستودع **HR_recruiter_assistant**.
-4. سيقرأ Render ملف `render.yaml` تلقائياً. اضغط على **Apply**.
-5. سيقوم Render بإنشاء وتشغيل المكونات التالية تلقائياً:
-   - قاعدة بيانات PostgreSQL (مع دعم `pgvector`).
-   - خادم Redis (لإدارة طوابير المهام الخلفية).
-   - الخدمة الخلفية FastAPI Backend.
-   - واجهة المستخدم الثابتة Vite React Frontend.
-
-The backend Blueprint and external keep-alive workflow use the lightweight
-`/api/v1/health` endpoint so the web service can stay awake independently of
-optional AI-provider availability. Check the deeper `/api/v1/ready` endpoint
-separately when validating PostgreSQL, Redis, embeddings, and the configured
-LLM provider. In production, CORS accepts only the frontend URL configured
-through `CORS_ORIGINS_STR`.
-
-يستخدم الـBackend وGitHub workflow المسار السريع `/api/v1/health` كي تبقى
-الخدمة مستيقظة بشكل مستقل عن توفّر مزوّد الـAI. افحص المسار الأعمق
-`/api/v1/ready` بشكل منفصل عند التحقق من PostgreSQL وRedis والـembeddings
-ومزوّد الـLLM المضبوط. وفي الإنتاج، يقبل CORS فقط رابط الواجهة المضبوط في
-`CORS_ORIGINS_STR`.
-
----
-
-## ⚙️ Post-Deployment Configurations / الإعدادات اللازمة بعد النشر
-
-Once the services are deployed, make sure to configure the following environment variables in the Render dashboard:
-
-بعد اكتمال النشر، يرجى ضبط المتغيرات البيئية التالية في لوحة تحكم Render:
-
-### Backend Environment Variables (`ai-recruiter-backend`):
-1. **`OPENAI_API_KEY`**: 
-   - Add your OpenAI API key in the environment settings of the backend service (OpenAI is highly recommended for production as Ollama requires massive resources not available on Render Free tier).
-   - قم بإضافة مفتاح OpenAI API الخاص بك في إعدادات البيئة للخدمة الخلفية (يُنصح باستخدام OpenAI للإنتاج لأن تشغيل Ollama يتطلب موارد ضخمة غير متوفرة في الخدمة المجانية لـ Render).
-
-2. **`CORS_ORIGINS_STR`**:
-   - Once your frontend service is deployed, copy its URL (e.g., `https://ai-recruiter-frontend.onrender.com`) and paste it as the value for `CORS_ORIGINS_STR` in the backend service.
-   - بمجرد نشر واجهة المستخدم، انسخ رابطها (مثال: `https://ai-recruiter-frontend.onrender.com`) وضعه كقيمة لـ `CORS_ORIGINS_STR` في إعدادات الخدمة الخلفية.
-
-3. **`TRUSTED_HOSTS_STR`**:
-   - Set this to the host name of your backend service (e.g., `ai-recruiter-backend.onrender.com`).
-   - اضبط هذا المتغير ليكون اسم النطاق الخاص بالخدمة الخلفية (مثال: `ai-recruiter-backend.onrender.com`).
-
----
-
-4. **Keep-alive for Render Free**:
-   - `KEEP_ALIVE_ENABLED=true` and `KEEP_ALIVE_INTERVAL_SECONDS=270` are configured in `render.yaml`.
-   - The backend pings its public `/api/v1/health` endpoint every 4.5 minutes using `RENDER_EXTERNAL_HOSTNAME`.
-   - `.github/workflows/render-keep-alive.yml` also pings the endpoint externally every 5 minutes, so a stopped instance can be woken from outside the service.
-   - Set `KEEP_ALIVE_URL` only if you want to override the auto-detected Render URL.
-   - GitHub Actions schedules can occasionally start late. For guaranteed always-on hosting, use a paid Render web-service instance.
-
-5. **Owner/admin bootstrap**:
-   - `FIRST_USER_OWNER_ENABLED=true` is configured in `render.yaml`, so the first registered account on an empty database becomes `owner`.
-   - For an existing database with users but no owner, set both `INITIAL_OWNER_EMAIL` and `INITIAL_OWNER_PASSWORD` in the backend Render environment. On startup, that account will be created or promoted to `owner`.
-
----
-
-## ✅ Render fix checklist (demo hardening)
-
-What the live services showed before this fix, and why:
-
-- `/api/v1/ready` reported `llm_provider=ollama` (unreachable) and hash embeddings, and the API
-  echoed arbitrary `*.onrender.com` origins with credentials. So the live backend runs **without**
-  `ENVIRONMENT=production` and without the blueprint's env vars.
-- The live backend is named `ai-recuriter-yoy5`, not the blueprint's `ai-recruiter-backend`. It was
-  most likely created by hand, so `render.yaml` never applied to it. Earlier `render.yaml` versions also
-  used `fromService ... property: url`, which Render does not support (valid properties: `host`,
-  `port`, `hostport`, `slug`, `connectionString`, `connectionPoolString`), plus a `plan` on the static site. That
-  can make a Blueprint sync fail. Both are fixed in `render.yaml`.
-
-Decision for the demo: **`LLM_PROVIDER=openai` + `EMBEDDING_PROVIDER=sentence-transformers`,
-`ENVIRONMENT=production`.** OpenAI is implemented for all async chat/generation paths
-(`backend/app/services/bilingual_llm.py`). Only the optional Ollama cross-encoder rerank
-(`cross_encoder_top_k`, default 0) needs Ollama, so leave it at 0 on Render.
-
-### 1. Backend service `ai-recuriter-yoy5` → Environment
-
-Set exactly these (Dashboard → service → Environment → Edit), then **Save, rebuild, and deploy**:
-
-| Key | Value |
-|-----|-------|
+| Setting | Required value or decision |
+| --- | --- |
 | `ENVIRONMENT` | `production` |
-| `LLM_PROVIDER` | `openai` |
-| `OPENAI_API_KEY` | your key (the account needs billing enabled) |
-| `EMBEDDING_PROVIDER` | `sentence-transformers` |
-| `AUTO_DETECT_LANG` | `false` (Free has 512 MB RAM; a second multilingual model would OOM) |
-| `HF_HOME` | `/opt/render/project/src/backend/.hf_cache` |
-| `CORS_ORIGINS_STR` | `https://ai-recruiter-frontend.onrender.com` (exact origin, no trailing slash) |
-| `TRUSTED_HOSTS_STR` | `localhost,127.0.0.1` (the Render hostname is added automatically from `RENDER_EXTERNAL_HOSTNAME`) |
-| `JWT_SECRET_KEY` | a random value of 32+ characters (production refuses the dev default) |
-| `DATABASE_URL` | the Postgres **internal** connection string (production refuses SQLite) |
-| `REDIS_URL` | the Render Redis/Key Value internal URL (production refuses to start without Redis) |
-| `RUN_CV_WORKER_IN_API` | `true` (Free has no Background Workers; see "CV processing workers") |
-| `CV_WORKER_CONCURRENCY` | `1` (the worker shares the web process on Free) |
-| `KEEP_ALIVE_ENABLED` | `true` |
+| `DATABASE_URL` | PostgreSQL connection URL for the intended database |
+| `PGSSLMODE` | TLS mode required by the database provider, usually `require` |
+| `REDIS_URL` | Redis/Render Key Value connection URL |
+| `JWT_SECRET_KEY` | Unique random secret of at least 32 characters |
+| `CORS_ORIGINS_STR` | Exact frontend origins, separated by commas |
+| `TRUSTED_HOSTS_STR` | Explicit hostnames; Render's external hostname is appended automatically |
+| `APP_BASE_URL` | Frontend URL used for interview invitation links |
+| `EMBEDDING_PROVIDER` | `sentence-transformers` or a verified Ollama embedding service |
+| `LLM_PROVIDER` | `openai` or a reachable `ollama` service for full readiness |
+| `OPENAI_API_KEY` | Required when using OpenAI; needs a valid funded account |
+| `AUTO_DETECT_LANG` | Disable on a constrained host if a second model cannot fit |
+| `RUN_CV_WORKER_IN_API` | `true` for a single-service demo; `false` with a dedicated worker |
+| `CV_WORKER_CONCURRENCY` | Start at `1` on a small instance |
 
-Delete these if present: `OLLAMA_*`, `CORS_ALLOW_TUNNELS`, `ALLOW_UNOWNED_RESOURCES`, and any
-`EMBEDDING_PROVIDER=hash`.
+OpenAI readiness checks configuration, not a billable model request. Verify an actual model operation separately. Do not switch production to hash embeddings to hide an unavailable model.
 
-Also set **Build Command** to match `render.yaml` (it pre-fetches the embedding weights):
+Use the Docker image to install CPU PyTorch wheels, production dependencies and the data catalog together. For a native Python deployment, install CPU PyTorch before `requirements-prod.txt` if appropriate for the target host, and prefetch embedding weights with `python scripts/download_models.py --skip-whisper --no-load-check`.
 
-```
-pip install -r requirements-prod.txt && (python scripts/download_models.py --skip-whisper --no-load-check || echo "WARNING - model pre-download failed; models will download on first use")
-```
+Run `alembic upgrade head` before starting Gunicorn/Uvicorn. Migration `0009_cv_queue_integrity` adds the upload table and candidate deduplication key. Do not start a new worker against an old schema.
 
-### 2. Verify the backend
+## Frontend on Vercel
 
-```bash
-curl -s https://ai-recuriter-yoy5.onrender.com/api/v1/ready
-```
+Deploy root `frontend` with Node.js 24, build command `npm ci && npm run build`, output `dist`.
 
-Expect HTTP 200 and `"status": "ok"`, with `llm_provider.provider = "openai"` ("openai key configured")
-and `embedding_provider.active_provider = "sentence-transformers"`. A `degraded` answer (HTTP 503) names
-the failing check. `fallback_models` lists any model served by hash vectors.
-
-CORS must no longer reflect foreign origins. This should print **no** `access-control-allow-origin` header:
-
-```bash
-curl -si -X OPTIONS https://ai-recuriter-yoy5.onrender.com/api/v1/candidates -H "Origin: https://x.onrender.com" -H "Access-Control-Request-Method: GET"
+```text
+VITE_API_BASE_URL=/api/v1
+VITE_WS_BASE_URL=https://ai-recuriter-yoy5.onrender.com/api/v1
 ```
 
-If the instance restarts with "out of memory" in the logs, sentence-transformers does not fit in 512 MB.
-Upgrade the instance (Starter or larger), or fall back to `EMBEDDING_PROVIDER=hash`. Hash is only
-allowed with `ENVIRONMENT` unset/`development`, and semantic scores are then off (readiness will say so).
+`frontend/vercel.json` forwards HTTP API requests to the current Render backend and rewrites SPA deep links to the application. WebSockets go directly to Render. When changing the backend, update the rewrite and `VITE_WS_BASE_URL` together. Allow the frontend's exact origin in backend CORS and use it for `APP_BASE_URL`.
 
-### 3. Frontend `ai-recruiter-frontend` ("Service Suspended")
+Vite variables are read at build time: redeploy after changing them. Preview deployments also need an explicitly allowed origin if they call the shared backend. Check the Vercel Git connection rather than assuming a Git push triggers a deployment.
 
-1. Dashboard → `ai-recruiter-frontend`. If the page shows **Suspended**, click **Resume Service**.
-   If it was suspended by Render (not by you), the banner gives the reason: usually billing, free-tier
-   limits, or a policy flag. Fix that first (Billing page / support).
-2. Environment: `VITE_API_BASE_URL=https://ai-recuriter-yoy5.onrender.com/api/v1`. It must be a full
-   `https://` URL, because the build bakes it in.
-3. **Manual Deploy → Clear build cache & deploy.** Vite reads env vars only at build time.
-4. Open https://ai-recruiter-frontend.onrender.com, register, and confirm the network tab calls
-   `ai-recuriter-yoy5.onrender.com` without CORS errors.
-5. If the service was deleted rather than suspended, create a new **Static Site** from the repo with
-   root `frontend`, build `npm install && npm run build`, publish `dist`, the rewrite `/* → /index.html`,
-   and the env var above. If its URL changes, update `CORS_ORIGINS_STR` on the backend to match.
+## Complete Render blueprint
 
-### 4. Database and blueprint
+Review `render.yaml` before applying it. It defines an API, static frontend, Redis and PostgreSQL. Its free database is temporary; it is not an always-on production plan. Provide the final frontend origin and API URL instead of assuming generated service names or hard-coded example URLs will match.
 
-- Check the `ai-recruiter-db` page for its expiry date (see the note under "Workspace isolation").
-- Optional: to make future changes come from `render.yaml`, go to Blueprints → New Blueprint Instance.
-  This creates *new* services named as in the file, so either rename them in `render.yaml` to the live
-  names first, or keep managing the live services by hand using the tables above.
+The static frontend uses an absolute `VITE_API_BASE_URL`, so it needs backend CORS but no HTTP proxy. Its `/*` rewrite serves SPA routes. In contrast, Vercel uses an HTTP proxy plus a direct WebSocket URL.
 
----
+## CV workers and persistence
 
-## ⚙️ CV processing workers / معالجة الـ CVs بالخلفية
+Uploads are stored in `cv_uploads`; Redis tasks contain identifiers, not CV content. The API and every worker share `DATABASE_URL` and `REDIS_URL`. A shared filesystem is not required for queued uploads.
 
-The API only queues CVs; a worker process turns them into candidates.
+Workers claim tasks, renew leases and retry transient failures with backoff. A crashed worker's task can be reclaimed after its lease expires. Poll `GET /api/v1/candidates/async/{task_id}` before asking someone to upload again. Each additional process loads another model copy.
 
-- **Upload** (`POST /candidates/async`, `/candidates/async/bulk`): each file is stored in
-  the `cv_uploads` database table, then a task (id only, no file content) is pushed to
-  Redis. The API and every worker must share the same `DATABASE_URL` and `REDIS_URL`;
-  no shared disk is needed.
-- **Worker**: claims tasks atomically (one worker per task), renews a lease while it
-  runs, retries transient failures with backoff, and records `queued`, `processing`,
-  `completed` or `failed` for `GET /candidates/async/{task_id}`. A crashed worker's
-  tasks are re-queued once their lease (`CV_TASK_LEASE_SECONDS`) expires.
-- **Concurrency vs parallelism**: `CV_WORKER_CONCURRENCY` tasks run at once in one
-  process. They overlap I/O (database, Ollama/OpenAI) but share one GIL, so PDF
-  extraction and rule parsing only run in parallel across **processes**.
+For a dedicated worker, use `python -m app.worker` and set `RUN_CV_WORKER_IN_API=false` on the API. See [the production runbook](backend/PRODUCTION_RUNBOOK.md) for queue inspection, backup and recovery.
 
-| Where | How it runs | Scale |
-|---|---|---|
-| Local | `cd backend && python -m app.worker` (set `RUN_CV_WORKER_IN_API=false` for the API) | `python -m app.worker --processes 4` |
-| Docker | `worker` service in `docker-compose.prod.yml` (API has `RUN_CV_WORKER_IN_API=false`) | `docker compose -f docker-compose.prod.yml up -d --scale worker=3` |
-| Render Free | inside the web process (`RUN_CV_WORKER_IN_API=true`, `CV_WORKER_CONCURRENCY=1`), since Free has no Background Workers | upgrade and enable `ai-recruiter-worker` in `render.yaml` |
-| Render paid | `ai-recruiter-worker` Background Worker, `RUN_CV_WORKER_IN_API=false` on the web service | raise `numInstances` or `CV_WORKER_PROCESSES` |
+## Verify a deployment
 
-Each worker process loads its own embedding model, so memory grows with the number of
-processes. Migration `0009_cv_queue_integrity` must run before the new worker starts
-(it adds `candidates.email_key` and the `cv_uploads` table).
+1. Record the deployed commit and migration revision.
+2. Confirm `/api/v1/health` returns 200. Use this lightweight endpoint for the load-balancer probe.
+3. Check `/api/v1/ready` separately. Investigate every degraded check; it returns 503 when dependencies are not ready.
+4. Sign in with a test workspace, create a job, upload a synthetic CV and inspect a completed match and its evidence.
+5. Confirm another workspace cannot access that job, CV, report or interview. Check foreign CORS origins are rejected.
+6. Test invitation links and WebSockets against the actual frontend origin. Verify speech only after configuring its provider.
+7. Restart the service and verify persisted data and queued work. Test wake-up behaviour if using Free.
 
-## 🔄 Updating Frontend Redirect Rules / تحديث قواعد التوجيه في الواجهة
-In the Render dashboard for the **Frontend** service (`ai-recruiter-frontend`), go to **Redirects/Rewrites** and ensure you have:
-- **Source**: `/api/*`
-- **Destination**: `https://<YOUR-BACKEND-NAME>.onrender.com/api/*`
-- **Action**: `Rewrite`
+A completed build is not a completed verification. Do not claim voice/video, AI quality, persistent storage or always-on availability based only on the login page.
 
-*This is pre-configured in `render.yaml` but can be updated manually if you change the backend service name.*
+## Local launch options
 
-في لوحة تحكم خدمة الواجهة (`ai-recruiter-frontend`)، اذهب إلى قسم **Redirects/Rewrites** وتأكد من تهيئتها كالتالي:
-- **المصدر**: `/api/*`
-- **الوجهة**: رابط الخدمة الخلفية الخاص بك `https://<YOUR-BACKEND-NAME>.onrender.com/api/*`
-- **الإجراء**: `Rewrite`
+Manual development commands are in the [root README](README.md#run-locally). `docker compose up --build` starts the API and Redis; run the frontend separately. Stop the containers with `docker compose down` when finished.
 
----
+The optional Windows launcher `scripts/run_demo.ps1` can start Ollama, Docker/Redis, the API and Vite. Read its options before use. `-NoOllama -NoRedis -SkipWarmup` avoids starting those model/container dependencies. Its default ports are 8017 and 5187. `-NoWait` leaves services running and prints a stop command; prefer the foreground lifecycle for a temporary test.
 
-## 📊 Database & Runbook / قاعدة البيانات والتشغيل
-- Schema migrations will run automatically upon startup using Alembic (`alembic upgrade head`).
-- If you need to backfill existing models or run scripts, you can open the Render shell in the backend service and run commands like:
- `python scripts/backfill_production_readiness.py --dry-run`
-
-### Workspace isolation
-
-Migration `0005_user_data_isolation` adds ownership to jobs, candidates, and feedback. Existing legacy rows are assigned to the first staff account during deployment so they are not exposed to every new staff user. New jobs and CV uploads are automatically assigned to the authenticated owner, admin, or recruiter who created them.
-
-The current demo uses a Free Render Postgres database named `ai-recruiter-db`. Free Render Postgres databases expire 30 days after creation unless upgraded. An earlier note said this instance expires on August 24, 2026, but it was still reachable after that date, so **the expiry date needs verification**: check the database page in the Render dashboard (it shows the expiry, if any) before relying on it for a demo. The web service must use its internal URL through `DATABASE_URL`. Migration `0006_cv_binary_storage` stores uploaded CV bytes in Postgres so downloads survive web-service restarts. Those files count against the free database's 1GB storage limit.
-
-After the migration:
-
-- Staff users see only their own jobs, candidates, matches, reports, feedback, and interview records.
-- Cross-user read, update, delete, matching, report, and feedback requests return `404`.
-- Candidates still see the shared job board so they can apply to available positions.
-- Owner/admin user and role administration remains global by design.
-
-- سيتم تشغيل تحديثات قاعدة البيانات (Migrations) تلقائياً عند إقلاع الخدمة باستخدام Alembic.
-- إذا كنت بحاجة لتهيئة النماذج أو تشغيل السكربتات، يمكنك فتح الـ Shell المتاح في Render للخدمة الخلفية وكتابة الأوامر مثل:
-  `python scripts/backfill_production_readiness.py --dry-run`
+The full `docker-compose.prod.yml` is a separate PostgreSQL/Redis/worker/Ollama/nginx setup with larger resource needs. Review secrets, GPU assumptions, backups and host resources before running it.

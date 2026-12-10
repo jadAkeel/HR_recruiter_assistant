@@ -1,5 +1,6 @@
 import uuid
 import asyncio
+import pytest
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
@@ -8,6 +9,25 @@ from app.core.config import settings
 from app.core.db import SessionLocal, init_db
 from app.main import create_app
 from app.models.user import User
+
+
+@pytest.mark.parametrize("full_name", ["   ", "\t\n", ""])
+def test_registration_rejects_blank_names(full_name: str) -> None:
+    client = TestClient(create_app())
+    response = client.post("/api/v1/auth/register", json={
+        "email": "blank-name@example.com",
+        "password": "strongpass123",
+        "full_name": full_name,
+    })
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "full_name"]
+
+
+def test_registration_normalizes_name_spacing() -> None:
+    from app.schemas.auth import RegisterRequest
+
+    request = RegisterRequest(email="name@example.com", password="strongpass123", full_name="  Jane   Doe  ")
+    assert request.full_name == "Jane Doe"
 
 
 async def _clear_users() -> None:

@@ -8,9 +8,8 @@ services:
     runtime: python
     plan: free
     rootDir: backend
-    # Pre-fetch embedding weights at build time so the first request never downloads
-    # them. Non-fatal: production still downloads on first use if this step fails.
-    buildCommand: pip install -r requirements-prod.txt && (python scripts/download_models.py --skip-whisper --no-load-check || echo "WARNING - model pre-download failed; models will download on first use")
+    # Install CPU wheels and fail the build if the configured model cannot be cached.
+    buildCommand: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements-prod.txt && python scripts/download_models.py --skip-whisper --no-load-check
     startCommand: alembic upgrade head && gunicorn app.main:app -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT --timeout 120
     healthCheckPath: /api/v1/health
     envVars:
@@ -30,7 +29,9 @@ services:
       # fromService has no `url` property (only host/port/hostport/...), and CORS needs
       # the full origin, so the frontend URL is set explicitly.
       - key: CORS_ORIGINS_STR
-        value: "https://ai-recruiter-frontend.onrender.com"
+        sync: false # Exact URL of the deployed frontend, including https://
+      - key: APP_BASE_URL
+        sync: false # Same frontend origin, used in interview links
       - key: TRUSTED_HOSTS_STR
         value: "localhost,127.0.0.1"
       # Render Free has no Background Workers, so the CV queue consumer runs inside
@@ -41,9 +42,7 @@ services:
       - key: CV_WORKER_CONCURRENCY
         value: "1"
       - key: KEEP_ALIVE_ENABLED
-        value: "true"
-      - key: KEEP_ALIVE_INTERVAL_SECONDS
-        value: "270"
+        value: "false"
       - key: FIRST_USER_OWNER_ENABLED
         value: "true"
       - key: INITIAL_OWNER_EMAIL
@@ -70,12 +69,12 @@ services:
     name: ai-recruiter-frontend
     runtime: static
     rootDir: frontend
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     envVars:
       # Must be a full URL: the client treats anything not starting with http as a path.
       - key: VITE_API_BASE_URL
-        value: "https://ai-recuriter-yoy5.onrender.com/api/v1"
+        sync: false # URL of this blueprint's backend, ending with /api/v1
     routes:
       # SPA fallback: serve index.html for all client-side routes
       - type: rewrite

@@ -51,6 +51,8 @@ export default function Matching() {
       });
       setCandidates(map);
       setSkillCategories(catRes.data || {});
+    }).catch((err: unknown) => {
+      setError(getApiErrorMessage(err, 'Could not load matching data. Please try again.'));
     });
   }, []);
 
@@ -91,6 +93,7 @@ export default function Matching() {
   const hasFilters = search || selectedSkills.length > 0 || minYears !== '' || maxYears !== '' || educationSearch || university || degree;
 
   const handleJobChange = (jobId: string) => {
+    if (jobId === selectedJobId) return;
     savedLoadRequestRef.current += 1;
     setSelectedJobId(jobId);
     setPreviewCandidate(null);
@@ -586,14 +589,14 @@ export default function Matching() {
         )}
 
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-4">
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-4 mb-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="text-sm font-medium text-red-800">Matching Error</p>
                 <p className="text-sm text-red-600 mt-1">{error}</p>
                 <p className="text-xs text-red-500 mt-2">
-                  Try turning off <strong>LLM deep rerank</strong>, or check the Ollama server status.
+                  Please try again. If deep reranking is enabled, you can also retry without it.
                 </p>
               </div>
             </div>
@@ -835,7 +838,7 @@ export default function Matching() {
           </div>
         )}
 
-        {!loading && !savedLoading && filteredResults.length === 0 && (
+        {!loading && !savedLoading && !error && filteredResults.length === 0 && (
           <div className="text-center py-12 text-gray-400">
             <GitCompare className="w-12 h-12 mx-auto mb-3 opacity-50" />
             <p>{results.length > 0 ? 'No candidates match the current filters.' : selectedJobId ? 'No saved matches yet. Run matching for this job.' : 'Select a job and click Match.'}</p>

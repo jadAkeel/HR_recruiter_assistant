@@ -5,6 +5,8 @@ from typing import Any
 
 import numpy as np
 from sqlalchemy import Select, select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import db
@@ -31,16 +33,9 @@ class VectorStore:
         commit: bool = True,
     ) -> None:
         """
-        Creates or updates an embedding row for an entity.
+        Atomically replaces an entity's vector, including concurrent first writes.
         """
         self._validate_embedding_dimension(embedding)
-        stmt = select(Embedding).where(
-            Embedding.entity_type == entity_type,
-            Embedding.entity_id == entity_id,
-        )
-        result = await self.session.execute(stmt)
-        row = result.scalar_one_or_none()
-
         meta = metadata or {}
         provider = meta.get("provider") or "hash"
         is_fallback = meta.get("is_fallback")
@@ -51,27 +46,33 @@ class VectorStore:
         
         embedding_language = meta.get("embedding_language")
 
-        if row is None:
-            row = Embedding(
-                entity_type=entity_type,
-                entity_id=entity_id,
-                provider=provider,
-                model_name=meta.get("model_name"),
-                source_hash=meta.get("source_hash"),
-                embedding_json=embedding,
-                embedding_vector=embedding,
-                embedding_language=embedding_language,
-                is_fallback=bool(is_fallback),
-            )
-            self.session.add(row)
+        values = {
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+            "provider": provider,
+            "model_name": meta.get("model_name"),
+            "source_hash": meta.get("source_hash"),
+            "embedding_json": embedding,
+            "embedding_vector": embedding,
+            "embedding_language": embedding_language,
+            "is_fallback": bool(is_fallback),
+        }
+        dialect = self.session.get_bind().dialect.name
+        if dialect == "postgresql":
+            insert = postgres_insert
+        elif dialect == "sqlite":
+            insert = sqlite_insert
         else:
-            row.provider = provider
-            row.model_name = meta.get("model_name")
-            row.source_hash = meta.get("source_hash")
-            row.embedding_json = embedding
-            row.embedding_vector = embedding
-            row.embedding_language = embedding_language
-            row.is_fallback = bool(is_fallback)
+            raise RuntimeError("Vector storage requires PostgreSQL or SQLite")
+
+        stmt = insert(Embedding).values(**values)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["entity_type", "entity_id"],
+            set_={key: stmt.excluded[key] for key in values if key not in {"entity_type", "entity_id"}},
+        ).returning(Embedding)
+        # Refresh any embedding already loaded in this session's identity map.
+        result = await self.session.execute(stmt, execution_options={"populate_existing": True})
+        result.scalars().all()
 
         if commit:
             await self.session.commit()

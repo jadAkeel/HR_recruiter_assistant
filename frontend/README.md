@@ -1,73 +1,36 @@
-# React + TypeScript + Vite
+# Recruiter workspace frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 and TypeScript application built with Vite and Tailwind CSS. It provides job management, CV upload, matching explanations, interview pages and reports.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Use Node.js 24. From this directory:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```powershell
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+The development server listens at `http://127.0.0.1:5187` and proxies `/api` to `http://127.0.0.1:8017`. Set `VITE_API_PROXY_TARGET` to change that backend target. The server refuses to take an occupied port.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## API configuration
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_BASE_URL` | HTTP API origin or prefix; defaults to `/api/v1` |
+| `VITE_WS_BASE_URL` | Optional direct backend URL for WebSockets when HTTP uses a hosting proxy |
+| `VITE_API_PROXY_TARGET` | Local Vite proxy target; not a production proxy setting |
+
+Vite embeds public variables during the build. Never put secrets in `VITE_*` values. Shared URL helpers normalize origins and avoid duplicating `/api/v1`. The Axios client attaches access tokens and shares one refresh request between concurrent authentication failures.
+
+## Checks and deployment
+
+```powershell
+npm test
+npm run lint
+npm run build
 ```
+
+`npm test` uses Node's built-in test runner for URL configuration regressions. Build output is `dist`; the build also copies `index.html` to `404.html` for static-host fallback. `vercel.json` handles SPA routing and the current HTTP backend proxy. WebSockets connect directly to the backend.
+
+See [the deployment guide](../DEPLOYMENT.md) before changing hosts. Updating Vercel rewrites alone does not update WebSocket origins or backend CORS settings.

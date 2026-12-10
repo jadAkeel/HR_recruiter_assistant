@@ -24,7 +24,7 @@ export default function Login() {
       } else if (getApiStatus(err)) {
         setError(getApiErrorMessage(err, 'The server is temporarily unavailable. Please try again.'));
       } else {
-        setError('Cannot connect to server. Make sure the backend is running.');
+        setError('The service is taking longer than expected to respond. Please try again shortly.');
       }
     } finally {
       setSubmitting(false);
@@ -35,16 +35,16 @@ export default function Login() {
     <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
       <div className="w-full max-w-md rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
         <h2 className="mb-6 text-center text-2xl font-bold text-gray-900">Sign In</h2>
-        {error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
+            <label htmlFor="email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+            <input id="email" autoComplete="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
+            <label htmlFor="password" className="mb-1 block text-sm font-medium text-gray-700">Password</label>
+            <input id="password" autoComplete="current-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
           </div>
           <button type="submit" disabled={submitting}

@@ -49,11 +49,17 @@ def test_keep_alive_url_prefers_explicit_setting(monkeypatch) -> None:
     assert _resolve_keep_alive_url() == "https://example.com/ping"
 
 
-def test_keep_alive_runs_on_render_even_without_explicit_setting(monkeypatch) -> None:
+def test_render_hostname_does_not_override_disabled_keep_alive(monkeypatch) -> None:
     """
-    Checks that existing Render services do not need a blueprint env update.
+    A deployment hostname must not silently enable a background ping loop.
     """
     monkeypatch.setattr(settings, "keep_alive_enabled", False)
     monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "demo.onrender.com")
 
+    assert not _should_run_keep_alive()
+
+
+def test_keep_alive_requires_explicit_opt_in(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "keep_alive_enabled", True)
+    monkeypatch.delenv("RENDER_EXTERNAL_HOSTNAME", raising=False)
     assert _should_run_keep_alive()

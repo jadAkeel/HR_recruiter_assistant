@@ -97,15 +97,20 @@ async def process_queued_cv(
             candidate_id=candidate_id_for_task(task_id) if task_id else None,
         )
         candidate = upsert.candidate
+        candidate_id = candidate.id
         await replace_candidate_skill_evidence(session, candidate, commit=True)
         if content is not None:
             cv_url = await write_cv_file(candidate.id, file_name, content)
         else:
             cv_url = f"/api/v1/candidates/{candidate.id}/cv"
         try:
-            await upsert_candidate_embedding(session, candidate.id, profile)
+            await upsert_candidate_embedding(session, candidate_id, profile)
         except Exception:
-            logger.warning("Embedding generation failed for candidate %s; candidate data saved", candidate.id)
+            await session.rollback()
+            logger.warning("Embedding generation failed for candidate %s; candidate data saved", candidate_id, exc_info=True)
+            # Rollback expires ORM attributes. Reload the committed profile before
+            # upload cleanup and the follow-up skill-status task use it.
+            await session.refresh(candidate)
         if task_id:
             await delete_uploads(session, [task_id])
     await _remove_file(file_path)

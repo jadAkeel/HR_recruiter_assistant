@@ -7,6 +7,7 @@ import { getApiErrorMessage, getApiStatus } from '../../utils/errors';
 export default function Candidates() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
@@ -38,6 +39,7 @@ export default function Candidates() {
 
   const loadCandidates = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const params: Record<string, string> = {};
       if (search) params.search = search;
@@ -55,7 +57,7 @@ export default function Candidates() {
       const { data } = await api.get<Candidate[]>('/candidates', { params });
       setCandidates(Array.isArray(data) ? data : []);
     } catch {
-      setCandidates([]);
+      setLoadError('Could not load candidates. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -359,6 +361,11 @@ export default function Candidates() {
         )}
       </form>
 
+      {loadError && (
+        <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {loadError} <button onClick={() => void loadCandidates()} className="font-medium underline">Retry</button>
+        </div>
+      )}
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -450,7 +457,7 @@ export default function Candidates() {
               </div>
             </div>
           ))}
-          {candidates.length === 0 && (
+          {!loadError && candidates.length === 0 && (
             <div className="col-span-full text-center py-12 text-gray-400">
               <User className="w-12 h-12 mx-auto mb-3 opacity-50" />
               <p>{hasFilters ? 'No candidates match the filters.' : 'No candidates yet. Upload a CV to get started.'}</p>

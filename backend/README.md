@@ -1,21 +1,42 @@
-# Backend
+# Recruiter API and CV worker
 
-## Overview
-FastAPI backend for AI Recruiter Assistant.
+FastAPI API with async SQLAlchemy persistence, Alembic migrations and Redis-backed CV processing. Routes live in `app/api`; domain behaviour lives in `app/services`.
 
-## Environment
-Set `DATABASE_URL` for production Postgres, e.g.
-`postgresql+asyncpg://user:password@localhost:5432/ai_recruiter`
+## Development
 
-## Run
-- Install dependencies in a virtual environment.
-- Start with Uvicorn using `app.main:app`.
+Use Python 3.12. From this directory:
 
-## Gmail interview invites
-- Set `SMTP_USERNAME`, `SMTP_FROM_EMAIL`, and `SMTP_PASSWORD` in `backend/.env`.
-- For Gmail, `SMTP_PASSWORD` must be a 16-character Google App Password, not your normal Gmail password.
-- Set `APP_BASE_URL` to a public URL if candidates will open the interview link outside your machine.
-- For a quick no-hosting workflow, run [start-public-interview.ps1](../scripts/start-public-interview.ps1). It starts the frontend, creates a temporary public tunnel, updates `APP_BASE_URL`, and then starts the backend.
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8017
+```
 
-## Docker
-- Use docker-compose at repository root to start API + Postgres.
+The example environment uses SQLite, rule parsing and hash embeddings. These make local workflow tests possible without external AI services. `/docs` describes request and response contracts. `/api/v1/health` checks process liveness; `/api/v1/ready` checks dependencies and configured providers.
+
+## Tests and model evaluation
+
+```powershell
+$env:HF_HUB_OFFLINE="1"
+$env:ALLOW_MODEL_DOWNLOAD="false"
+$env:LLM_PROVIDER="rule"
+$env:EMBEDDING_PROVIDER="hash"
+python -m pytest -q
+python -m ruff check app
+```
+
+Tests use a separate SQLite database. Do not point test execution at an application database. Tests are sequential because several fixtures share that database and global settings.
+
+For real embeddings, set `EMBEDDING_PROVIDER=sentence-transformers` and run `python scripts/download_models.py --skip-whisper`. `scripts/benchmark_rag_enrichment.py` and `scripts/benchmark_skill_status.py` evaluate their respective fixtures; inspect each command's `--help` before running model-dependent benchmarks. `_legacy_rag.py` is a benchmark baseline, not a second runtime matching pipeline.
+
+## CV processing
+
+Set `RUN_CV_WORKER_IN_API=false` when running `python -m app.worker` separately. The API and worker must share PostgreSQL and Redis. Uploaded binaries are kept in the database until processing, with leases, retry backoff and task status. A separate worker is preferable for sustained workloads; model memory grows with the process count.
+
+Run `alembic upgrade head` before serving an existing deployment. Review backups and the [production runbook](PRODUCTION_RUNBOOK.md) before migrations, restores or backfills.
+
+## Optional integrations
+
+LLM generation supports Ollama or OpenAI. Email invitations use `SMTP_*` and `APP_BASE_URL`; leave SMTP unset during local tests unless sending is intended. Speech, OCR and WebRTC have additional provider or system requirements. See the [deployment guide](../DEPLOYMENT.md).
