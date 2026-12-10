@@ -2,20 +2,20 @@
 
 ## Scope and source
 
-Reviewed `jadAkeel/HR_recruiter_assistant`, its local source, public demo and current Render resources. Work is on `codex/recruiter-quality`, based on the currently deployed `7d29d5b`.
+Reviewed `jadAkeel/HR_recruiter_assistant`, its local source, public demo and current Render resources. Implementation is on `codex/recruiter-quality`, based on the previously deployed `7d29d5b`.
 
-The GitHub default branch is `main` at `7e0176e`. The deployed code is already published on `codex/upwork-demo-readiness`, 27 commits ahead of that default branch. This is a branch synchronization problem, not missing code on GitHub. No default-branch merge or live deployment was performed in this review.
+At review start, `main` was at `7e0176e`; the deployed code was already published on `codex/upwork-demo-readiness`, 27 commits ahead. After explicit user approval, `main` was fast-forwarded to verified release `da32fbf`, including those existing commits and this review's changes. Both live application deployments now use that release. A later documentation-only commit records these outcomes.
 
 ## Recruiter assessment
 
 | Area | Finding | Current disposition |
 | --- | --- | --- |
-| First impression | Missing repository description/demo link; long README and generic Vite guide | GitHub metadata updated; English project documentation rewritten locally |
+| First impression | Missing repository description/demo link; long README and generic Vite guide | GitHub metadata and published English project documentation updated |
 | Technical explanation | Old docs overstated role management, refresh-token rotation, license and live AI readiness | Claims aligned with actual source and observed deployment |
 | Code structure | Existing routes/services/models split is useful; scoring lived inside a large matching module; unused candidate pages and template assets remained | Pure scoring extracted with compatible imports; six unused files removed; shared API URL handling |
 | Correctness | Optional skills treated as required; concurrent embedding inserts could fail; failed embedding transactions could poison a successful CV task | Regressions fixed and covered by tests |
 | User experience | Session reconnection could retry forever; lists hid failures as empty results; same-job reselection could leave matching disabled | Explicit retry states and error reporting; routing still enforces authentication |
-| Availability | Render Free API, temporary PostgreSQL, rule-based LLM configuration | Free-only hosting accepted; database decision still pending |
+| Availability | Render Free API, temporary PostgreSQL, rule-based LLM configuration | Free-only hosting accepted; external database hosting declined; Render replacement remains outstanding |
 
 The code has meaningful automated coverage and concrete domain rules. Removing decorative symbols alone would not establish maintainability. The remaining operational issues prevent calling this an always-available, fully verified AI demo.
 
@@ -70,22 +70,34 @@ A synthetic matching preview is published at `docs/images/matching.jpg`. Additio
 
 ## Live state and free-only hosting
 
-Verified Render identity: Jad Akil, `jadakeel05@gmail.com`. API `AI-recuriter` is a Free service in Frankfurt, running deployed commit `7d29d5b`. Its health endpoint returns `ok`. The readiness response reports working database, Redis and real MiniLM embeddings, but degraded production readiness because `LLM_PROVIDER=rule`.
+Verified Render identity: Jad Akil, `jadakeel05@gmail.com`. API `AI-recuriter` is a Free service in Frankfurt, running deployed commit `da32fbf`. Its health endpoint returns `ok`. The readiness response reports working database, Redis and real MiniLM embeddings, but returns HTTP 503 with degraded production readiness because `LLM_PROVIDER=rule`. This is an unresolved operational limitation, not a passing production-readiness check.
 
 Database `ai-recruiter-upwork-demo` is Free and available, expiring **15 December 2026 at 14:27 UTC**. Render's 30-day free database lifetime does not renew. Only the web-service free-hour allowance resets monthly. Standard outbound SMTP ports are blocked on Render Free, so the current Gmail SMTP invitation route cannot be assumed functional.
 
-The user requires Render only, free services, and accepts cold starts. External database hosting was explicitly declined. No database, credentials or CVs were transferred, no new account was created, and no plan was upgraded. A replacement Render database remains necessary before expiry for continued functionality, even if demo data is disposable.
+The user requires free services and accepts cold starts. Backend and database remain on Render; the existing free frontend remains on Vercel. External database hosting was explicitly declined. No database, credentials or CVs were transferred, no new cloud account was created, and no plan was upgraded. A replacement Render database remains necessary before expiry for continued functionality, even if demo data is disposable.
 
-## Release and resume point
+## Approved release and live verification
 
-1. Review this branch against deployed baseline `7d29d5b`; keep the 27 earlier commits distinct from this review's changes.
-2. Review the published candidate and separately decide how to synchronize the default branch. Do not silently merge the older branch.
-3. Prepare a Render-only free database replacement before 15 December, acknowledging the new database lifetime and any data transfer/reset. External database providers are excluded.
-4. Keep the verified PostgreSQL checks as a release gate and smoke-test the actual deployment after release. Recheck actual LLM, invitations, voice/video and production settings separately; they are not covered by the local UI checks.
-5. Verify the chosen live frontend and backend commit, URLs, workspace isolation and uploaded-file persistence after release.
+The user explicitly approved merging into `main` and updating the demo. Main-branch verification passed for `da32fbf`: [Actions run 48556354034](https://github.com/jadAkeel/HR_recruiter_assistant/actions/runs/48556354034).
+
+- Render service `srv-d8valpuq1p3s73e0eue0` previously referenced the old repository name. Its source was corrected to this canonical repository, retaining `main` and automatic deployment. Deployment `dep-dcdai1jncjis73a930c0` reached `live` at 13:32:14 UTC on 10 December 2026, with source commit `da32fbf`.
+- Vercel project `jad12/ai-recruiter-assistant` was deployed through its existing verified owner account. Production deployment `dpl_4bu92XuQAG1ndYUPob4rE6bnS5iG` is ready, with source commit `da32fbf`.
+- Stable frontend: [AI Recruiter Assistant](https://ai-recruiter-assistant-tau.vercel.app). API: [Render health](https://ai-recuriter-yoy5.onrender.com/api/v1/health).
+
+Live checks used a clearly labeled synthetic test workspace and the repository's fictional Alex Engineer CV fixture. Verified blank-name rejection, registration, logout, login, rejection of an incorrect password suffix after byte 72, job creation, CV upload, matching, explanations, report generation and saved-report persistence after reload. The matching example scored 89.4% with real MiniLM embeddings, three required skills and Docker correctly optional. This demonstrates the software workflow, not model accuracy or hiring validity.
+
+Completed all four questions of a public written interview without sending an invitation email. Answers advanced correctly, evaluation completed, and the completion result persisted after reload. Its rule-based score is not a validated assessment of candidate ability. Original CV download using `?download=true` matched the 381-byte fixture exactly. No browser console errors were observed in the tested report and interview flows.
+
+Removed only the synthetic workspace's candidate and job through the scoped API, including their dependent match, report and interview records. Both lists were confirmed empty afterward. The labeled test login remains; no other users' data was modified. Screenshots remain in ignored local evidence: `live-matching.jpg`, `live-report.jpg`, and `live-interview.jpg`.
+
+## Outstanding operational work
+
+1. Prepare a Render-only free database replacement before 15 December, acknowledging its new 30-day lifetime and any data transfer/reset. External database providers are excluded. No replacement has been created in this release.
+2. Keep the PostgreSQL checks as a release gate. A funded/configured LLM, SMTP invitations and voice/video remain unverified on the live free deployment. The readiness warning must remain visible until its actual dependency is resolved.
+3. Free web-service cold starts and the temporary database prevent an always-available guarantee. The code review and current live smoke checks do not prove absence of all bugs.
 
 ## Resource ownership and cleanup
 
 Owned local API processes: 16952, 3160, 12620; Vite: 20120, 17344; temporary outage server: 5512. Earlier instances and the outage server were stopped before replacement. Final API PID 12620 and Vite PID 17344 were stopped; owned descendants were included. Verified zero owned processes and zero listeners on ports 8027/5197. All four task-owned browser tabs were closed. The temporary outage helper file was removed.
 
-Only four task-owned browser tabs were opened: public frontend, health/readiness, local test app and Neon login. No WSL distribution, Docker engine, Ollama, delegate relay, startup hook or persistent helper was started. The Docker engine was already serving unrelated Artex containers. A task-owned local pgvector image pull was cancelled before creating a container; PostgreSQL verification instead ran in an ephemeral GitHub Actions service. The owned Docker CLI exited, no task-owned local container remains, and both pre-existing Artex containers were preserved. Temporary lockfile-repair and smoke-helper files were removed. PIDs above are historical evidence, not permission to terminate a later process with a reused PID. A final command-line/ownership scan found no task runtime and no task-port listeners; an unrelated application that reused an earlier PID was preserved.
+The four earlier task-owned browser tabs were closed. Three additional release-check tabs (published frontend, readiness and synthetic interview) were also closed after verification; the existing GitHub comparison tab was preserved. No WSL distribution, Docker engine, Ollama, delegate relay, startup hook or persistent helper was started. The Docker engine was already serving unrelated Artex containers. A task-owned local pgvector image pull was cancelled before creating a container; PostgreSQL verification instead ran in an ephemeral GitHub Actions service. The owned Docker CLI exited, no task-owned local container remains, and unrelated Artex containers were preserved. Temporary lockfile-repair and smoke-helper files were removed. PIDs above are historical evidence, not permission to terminate a later process with a reused PID. A final command-line/ownership scan found zero task runtimes and zero listeners on ports 8027/5197; an unrelated application that reused an earlier PID was preserved. User-authorized deployed product services remain running.
