@@ -613,6 +613,9 @@ def test_create_candidate_reupload_handles_legacy_duplicate_emails() -> None:
                 role="owner",
             )
             session.add(owner)
+            # There is no ORM relationship to order these inserts. Persist the
+            # referenced user before adding legacy candidate rows.
+            await session.flush()
             for candidate_id, name in (
                 (canonical_id, "Legacy Candidate A"),
                 ("ffffffff-ffff-ffff-ffff-ffffffffffff", "Legacy Candidate B"),

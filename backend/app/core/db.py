@@ -22,10 +22,8 @@ def _create_engine() -> AsyncEngine:
         url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
         
     connect_args = {}
-    # Enable WAL mode for SQLite to allow concurrent reads during writes
+    # WAL is configured by init_db; driver options belong in connect_args.
     if url.startswith("sqlite"):
-        separator = "&" if "?" in url else "?"
-        url += f"{separator}journal_mode=wal&timeout=10000"
         connect_args["timeout"] = 10
     return create_async_engine(
         url,
