@@ -6,6 +6,10 @@ Built with FastAPI, React and TypeScript. The matching pipeline combines explici
 
 [Live demo](https://ai-recruiter-assistant-tau.vercel.app) · [Deployment](DEPLOYMENT.md) · [Backend](backend/README.md) · [Frontend](frontend/README.md)
 
+![Candidate matching with required and optional skill evidence](docs/images/matching.jpg)
+
+Synthetic CV data in the matching workspace.
+
 ## Try the project
 
 1. Open the demo and create a test account. Each account has its own recruiting workspace.

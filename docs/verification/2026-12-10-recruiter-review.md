@@ -22,7 +22,7 @@ The code has meaningful automated coverage and concrete domain rules. Removing d
 ## Changes
 
 - Rewrote root, backend, frontend and deployment guides in English with verified capabilities, local commands and limits.
-- Added a dependency/verification workflow for backend tests/lint and frontend tests/lint/build. GitHub verification passed on revision `4990dc6`, including the PostgreSQL migration and storage checks. Final authentication changes are being checked separately.
+- Added a dependency/verification workflow for backend tests/lint and frontend tests/lint/build. Both GitHub verification jobs passed on final code revision `df32bcf`: [Actions run 48554669911](https://github.com/jadAkeel/HR_recruiter_assistant/actions/runs/48554669911). This includes the full suite, authentication changes and PostgreSQL migration/storage checks.
 - Consolidated development requirements around the production requirements file.
 - Updated compatible npm dependencies through `npm audit fix --ignore-scripts`, without a forced major-version change.
 - Regenerated the lockfile with npm 11.21.3 to include platform-dependent WASI peers missing under older npm; fresh `npm ci` and Linux frontend CI pass.
@@ -56,7 +56,7 @@ The code has meaningful automated coverage and concrete domain rules. Removing d
 | Documentation links | No missing relative link targets in the four rewritten guides |
 | YAML parse / Git whitespace check | Passed |
 
-Backend tests ran on Python 3.12 with SQLite, rule parsing, hash embeddings and model downloads disabled. GitHub Actions provisioned a disposable PostgreSQL 16/pgvector service, applied all migrations and passed the seven vector-store/CV-worker regressions on `4990dc6`. It stopped the service after the job. The final authentication revision still needs the same CI check.
+Backend tests ran on Python 3.12 with SQLite, rule parsing, hash embeddings and model downloads disabled. GitHub Actions provisioned a disposable PostgreSQL 16/pgvector service, applied all nine migrations and passed seven vector-store/CV-worker regressions on final code revision `df32bcf`. The complete 276-test suite, frontend checks and final authentication changes also passed. The container cleanup step succeeded.
 
 ### Browser checks
 
@@ -66,7 +66,7 @@ Verified invalid login, blank-name validation, registration/login, job creation,
 
 The corrected job persists three required skills and Docker as optional; matching displays 3/3 required plus 1 optional skill. The numerical example is a software regression check using hash embeddings, not a model-quality measurement.
 
-Screenshots are local ignored evidence under `logs/recruiter-quality-2026-12-10/`: `matching-corrected.jpg`, `jobs-offline.jpg`, and `session-outage.jpg`.
+A synthetic matching preview is published at `docs/images/matching.jpg`. Additional screenshots are local ignored evidence under `logs/recruiter-quality-2026-12-10/`: `matching-corrected.jpg`, `jobs-offline.jpg`, and `session-outage.jpg`.
 
 ## Live state and free-only hosting
 
@@ -79,9 +79,9 @@ The user requires Render only, free services, and accepts cold starts. External 
 ## Release and resume point
 
 1. Review this branch against deployed baseline `7d29d5b`; keep the 27 earlier commits distinct from this review's changes.
-2. Publish/review the candidate and separately decide how to synchronize the default branch. Do not silently merge the older branch.
+2. Review the published candidate and separately decide how to synchronize the default branch. Do not silently merge the older branch.
 3. Prepare a Render-only free database replacement before 15 December, acknowledging the new database lifetime and any data transfer/reset. External database providers are excluded.
-4. Recheck the final candidate against the disposable PostgreSQL CI service before deploying. Recheck actual LLM, invitations, voice/video and production settings separately; they are not covered by the local UI checks.
+4. Keep the verified PostgreSQL checks as a release gate and smoke-test the actual deployment after release. Recheck actual LLM, invitations, voice/video and production settings separately; they are not covered by the local UI checks.
 5. Verify the chosen live frontend and backend commit, URLs, workspace isolation and uploaded-file persistence after release.
 
 ## Resource ownership and cleanup
