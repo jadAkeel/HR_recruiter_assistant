@@ -16,6 +16,20 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: hr_verify
+          POSTGRES_PASSWORD: synthetic-test-password
+          POSTGRES_DB: hr_verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hr_verify"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       ENVIRONMENT: development
       LLM_PROVIDER: rule
@@ -39,6 +53,12 @@ jobs:
           python -m pip install -r requirements.txt
       - run: python -m ruff check app
       - run: python -m pytest -q
+      - name: Verify PostgreSQL migrations and concurrent CV storage
+        env:
+          DATABASE_URL: postgresql+asyncpg://hr_verify:synthetic-test-password@127.0.0.1:5432/hr_verify
+        run: |
+          python -m alembic upgrade head
+          python -m pytest tests/test_vector_store.py tests/test_cv_worker_processing.py -q -o asyncio_default_test_loop_scope=session
 
   frontend:
     runs-on: ubuntu-latest
