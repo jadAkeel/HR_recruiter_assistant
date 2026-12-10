@@ -59,9 +59,9 @@ def _candidate(text: str, **overrides) -> Candidate:
     return Candidate(**fields)
 
 
-def _engine(*entries: SkillKnowledge) -> HybridMatchingEngine:
-    engine = HybridMatchingEngine()
-    engine._rag_knowledge_cache.update({entry.skill: entry for entry in entries})
+def _engine(*entries: SkillKnowledge, embedding_service=None) -> HybridMatchingEngine:
+    engine = HybridMatchingEngine(embedding_service=embedding_service)
+    engine.skills.rag._rag_knowledge_cache.update({entry.skill: entry for entry in entries})
     return engine
 
 
@@ -318,7 +318,7 @@ async def test_single_indicator_threshold_rule(monkeypatch, similarity, expected
     async def fake_best_chunk(entry, evidence, chunk_indices):
         return evidence.chunks[chunk_indices[0]], similarity
 
-    monkeypatch.setattr(engine, "_rag_best_chunk", fake_best_chunk)
+    monkeypatch.setattr(engine.skills.rag, "_rag_best_chunk", fake_best_chunk)
     result = await _enrich(engine, "nlp", _candidate("Built a text classification service for emails."))
     assert (result.rag_enriched_skills == ["nlp"]) is expected
     if expected:
@@ -341,8 +341,7 @@ class _StubEmbedder:
 async def test_semantic_evidence_comes_from_the_indicator_chunk_only(monkeypatch) -> None:
     monkeypatch.setattr(settings, "embedding_provider", "sentence-transformers")
     monkeypatch.setattr(settings, "rag_chunk_similarity_threshold", 0.34)
-    engine = _engine(DEVOPS)
-    engine.embedder = _StubEmbedder()
+    engine = _engine(DEVOPS, embedding_service=_StubEmbedder())
 
     # An unrelated line that happens to match the definition must not rescue a lone indicator.
     off_topic = _candidate("Used Jenkins to email a nightly report.\nDocumented deployment steps for the team.")
