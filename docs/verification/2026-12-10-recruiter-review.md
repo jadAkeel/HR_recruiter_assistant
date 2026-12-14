@@ -96,6 +96,33 @@ Removed only the synthetic workspace's candidate and job through the scoped API,
 2. Keep the PostgreSQL checks as a release gate. A funded/configured LLM, SMTP invitations and voice/video remain unverified on the live free deployment. The readiness warning must remain visible until its actual dependency is resolved.
 3. Free web-service cold starts and the temporary database prevent an always-available guarantee. The code review and current live smoke checks do not prove absence of all bugs.
 
+## Readability follow-up
+
+The user requested a deeper review of `hybrid_matcher.py` and `Matching.tsx` before moving to Civic_Twin. This follow-up is a behavior-preserving refactor based on `9996148`, prepared on `codex/recruiter-quality`; the earlier live-release checks above describe the deployed version, not this refactor.
+
+### Responsibility boundaries
+
+- `hybrid_matcher.py` decreased from 1,770 to 784 lines. It coordinates matching, scoring explanations and optional reranking. Job embedding, cached/batched candidate embedding, and semantic scoring are now named steps within this module; its main pipeline decreased from 201 to 106 lines.
+- `matching_types.py` holds the four result dataclasses and their serializers, re-exported from the original module for existing callers.
+- `skill_matching.py` checks explicit skills, taxonomy aliases, status/confidence limits and accepted recruiter feedback.
+- `rag_skill_matching.py` owns bounded partial credit, evidence chunks and their existing per-run caches. It receives the embedder and two evidence callbacks, without inheritance or a general plugin framework.
+- `Matching.tsx` decreased from 926 to 220 lines. It retains data loading, saved/fresh request coordination, result filtering, selection and pagination. Four adjacent components own input filters, candidate cards, shared ranking explanations and candidate previews; one small presentation module holds shared formatting/styles.
+
+No dependencies, API response fields, score weights, confidence thresholds, database migrations or hosting configuration changed. The RAG test fixture now injects its stub embedder through the existing constructor and patches the extracted RAG owner; its assertions were retained.
+
+### Verification of the local refactor
+
+- Before refactoring: 276 backend tests and four existing frontend tests passed; frontend lint and production build passed.
+- After the final backend extraction: **276 passed in 119.76 seconds**. The focused RAG suite also passed all 24 tests after adapting dependency injection.
+- Frontend: **nine tests passed**, including five new checks that render the actual TSX for legacy score breakdowns, server contributions/penalties/caps, saved-candidate fallbacks, candidate previews and disabled matching controls. ESLint and the TypeScript/Vite production build passed.
+- Exact pre/post payload comparison passed for seven candidate cases, their seven rerank adjustments, two RAG cases and the ranked pipeline. After extracting the embedding steps, full pipeline payloads also matched under hash mode, deterministic semantic vectors and a model-failure fallback.
+- AST inspection confirmed all four result classes/serializers and nine scoring, explanation, cache-storage and rerank methods are structurally unchanged. Filter request conditions and parameter values are identical after relocation.
+- Ruff, Git whitespace checks and README relative-link checks passed.
+
+The Codex in-app browser was unavailable in this side conversation. No interactive browser check of this local refactor has been completed; React rendering tests do not establish click behavior, layout or download behavior. The earlier deployed-version browser evidence must not be presented as verification of this local refactor. No cloud deployment was performed for this follow-up.
+
+All follow-up test commands exited. The rendering harness closes its Vite instance in its teardown and does not listen on an HTTP port. No application server, browser tab, Docker container or WSL distribution was started for this follow-up, and absence of the generated SQLite test database and its sidecar files was verified.
+
 ## Resource ownership and cleanup
 
 Owned local API processes: 16952, 3160, 12620; Vite: 20120, 17344; temporary outage server: 5512. Earlier instances and the outage server were stopped before replacement. Final API PID 12620 and Vite PID 17344 were stopped; owned descendants were included. Verified zero owned processes and zero listeners on ports 8027/5197. All four task-owned browser tabs were closed. The temporary outage helper file was removed.

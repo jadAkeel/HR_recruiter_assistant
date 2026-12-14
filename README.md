@@ -61,7 +61,9 @@ The current account model gives each registered user an `owner` role within an i
 
 The default score weights are 55% required skills, 20% optional skills, 15% semantic similarity, 5% experience and 5% seniority. Required-skill coverage caps the final score. Optional LLM reranking can adjust it by at most five percentage points, subject to that cap.
 
-Skill status distinguishes acquired, learning and absent evidence. RAG enrichment can grant capped partial credit for broader skills when concrete indicators support them. It does not treat an inferred skill as an explicit qualification. Pure scoring functions live in [`matching_scoring.py`](backend/app/services/matching_scoring.py); orchestration and evidence checks live in [`hybrid_matcher.py`](backend/app/services/hybrid_matcher.py).
+Skill status distinguishes acquired, learning and absent evidence. RAG enrichment can grant capped partial credit for broader skills when concrete indicators support them. It does not treat an inferred skill as an explicit qualification.
+
+The matching code follows that sequence: [`hybrid_matcher.py`](backend/app/services/hybrid_matcher.py) coordinates embeddings, scoring and reranking; [`skill_matching.py`](backend/app/services/skill_matching.py) checks explicit skills and their status; [`rag_skill_matching.py`](backend/app/services/rag_skill_matching.py) handles grounded partial credit. Pure score calculations live in [`matching_scoring.py`](backend/app/services/matching_scoring.py), and [`matching_types.py`](backend/app/services/matching_types.py) defines the result payloads shared by these steps.
 
 ## Run locally
 
