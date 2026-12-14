@@ -4,7 +4,7 @@ A recruiting workspace for turning CVs and job descriptions into evidence-based 
 
 Built with FastAPI, React and TypeScript. The matching pipeline combines explicit skill evidence with semantic similarity; an optional language model supports parsing and interview analysis. Scores assist a recruiter and are not hiring decisions.
 
-[Live demo](https://ai-recruiter-assistant-tau.vercel.app) · [Deployment](DEPLOYMENT.md) · [Backend](backend/README.md) · [Frontend](frontend/README.md)
+[Public demo](https://ai-recruiter-assistant-tau.vercel.app) · [Run locally](#run-locally) · [Matching logic](#matching-decisions) · [Deployment](DEPLOYMENT.md) · [Backend](backend/README.md) · [Frontend](frontend/README.md)
 
 ![Candidate matching with required and optional skill evidence](docs/images/matching.jpg)
 
@@ -12,7 +12,7 @@ Synthetic CV data in the matching workspace.
 
 ## Try the project
 
-1. Open the demo and create a test account. Each account has its own recruiting workspace.
+1. Open the demo and create a test account. The API can take several minutes to wake up. If sign-in stalls, [run the app locally](#run-locally). Each account has its own recruiting workspace.
 2. Create a job with a short description and required skills.
 3. Upload a synthetic PDF, DOCX or TXT CV from **Candidates** or **Bulk Upload**.
 4. Run matching and inspect the required-skill coverage, missing skills and score breakdown.
@@ -22,9 +22,9 @@ Use synthetic data when evaluating this public demo. It is a portfolio deploymen
 
 ### Demo status
 
-Checked on 10 December 2026: the frontend opens and the backend health endpoint responds. Database, Redis and sentence-transformer embeddings pass the live readiness checks. The deployed language-model provider is `rule`, so it uses deterministic parsing and interview templates; full readiness is **degraded**, not production-ready. LLM generation, speech and video have not been verified on this deployment.
+On 14 December 2026, the [API health check](https://ai-recruiter-assistant-tau.vercel.app/api/v1/health) returned HTTP 200 after startup. The [readiness check](https://ai-recruiter-assistant-tau.vercel.app/api/v1/ready) returned HTTP 503 with a `degraded` status. PostgreSQL, Redis and sentence-transformer embeddings passed their checks. The configured `rule` provider uses deterministic parsing and interview templates, which fails the production requirement for a language model.
 
-Render Free can sleep after inactivity, and its free PostgreSQL databases expire. These constraints are not resolved by a successful health response. See [hosting limits and verification](DEPLOYMENT.md#availability-and-cost).
+The public demo illustrates the recruiting workflow. Live language generation, voice and video remain unverified on this deployment. The [hosting notes](DEPLOYMENT.md#availability-and-cost) cover cold starts and the free database's expiry. The [local setup](#run-locally) uses SQLite and can run without a hosted database.
 
 ## What it does
 
