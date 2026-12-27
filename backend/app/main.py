@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta, timezone
 
 import httpx
 from fastapi import FastAPI, Request
@@ -41,9 +42,20 @@ def _should_run_keep_alive() -> bool:
     return settings.keep_alive_enabled
 
 
+def _within_working_hours(now: datetime) -> bool:
+    """
+    Tells whether keep-alive pings should run at this moment.
+    """
+    local = now.astimezone(timezone(timedelta(hours=settings.keep_alive_utc_offset_hours)))
+    return (
+        local.weekday() in settings.keep_alive_weekdays
+        and settings.keep_alive_start_hour <= local.hour < settings.keep_alive_end_hour
+    )
+
+
 async def _keep_alive_worker() -> None:
     """
-    Periodically pings the public health endpoint to reduce Render idle spin-downs.
+    Pings the public health endpoint in working hours to prevent Render idle spin-downs.
     """
     url = _resolve_keep_alive_url()
     if not url:
@@ -55,6 +67,9 @@ async def _keep_alive_worker() -> None:
     await asyncio.sleep(interval)
     async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
         while True:
+            if not _within_working_hours(datetime.now(UTC)):
+                await asyncio.sleep(interval)
+                continue
             try:
                 response = await client.get(url)
                 if response.is_success:

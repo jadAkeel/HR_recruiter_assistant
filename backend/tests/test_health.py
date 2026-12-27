@@ -1,7 +1,10 @@
+from datetime import UTC, datetime
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.main import _resolve_keep_alive_url, _should_run_keep_alive
+from app.main import _resolve_keep_alive_url, _should_run_keep_alive, _within_working_hours
 from app.main import create_app
 
 
@@ -63,3 +66,18 @@ def test_keep_alive_requires_explicit_opt_in(monkeypatch) -> None:
     monkeypatch.setattr(settings, "keep_alive_enabled", True)
     monkeypatch.delenv("RENDER_EXTERNAL_HOSTNAME", raising=False)
     assert _should_run_keep_alive()
+
+
+@pytest.mark.parametrize(
+    ("utc_time", "expected"),
+    [
+        ("2026-12-27T03:59", False),  # Sunday 06:59 in Riyadh
+        ("2026-12-27T04:00", True),
+        ("2026-12-31T14:59", True),  # Thursday 17:59
+        ("2026-12-31T15:00", False),
+        ("2027-01-01T09:00", False),  # Friday
+        ("2027-01-02T09:00", False),  # Saturday
+    ],
+)
+def test_keep_alive_runs_only_in_riyadh_working_hours(utc_time: str, expected: bool) -> None:
+    assert _within_working_hours(datetime.fromisoformat(utc_time).replace(tzinfo=UTC)) is expected

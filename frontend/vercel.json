@@ -3,6 +3,14 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "crons": [
+    { "path": "/api/wake", "schedule": "0 4 * * 0-4" },
+    { "path": "/api/wake", "schedule": "0 5 * * 0-4" },
+    { "path": "/api/wake", "schedule": "0 7 * * 0-4" },
+    { "path": "/api/wake", "schedule": "0 9 * * 0-4" },
+    { "path": "/api/wake", "schedule": "0 11 * * 0-4" },
+    { "path": "/api/wake", "schedule": "0 13 * * 0-4" }
+  ],
   "rewrites": [
     {
       "source": "/api/:path*",

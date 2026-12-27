@@ -41,8 +41,10 @@ services:
         value: "true"
       - key: CV_WORKER_CONCURRENCY
         value: "1"
+      # Working hours only (see keep_alive_* in app/core/config.py). Vercel wakes the
+      # service each working morning through frontend/api/wake.js.
       - key: KEEP_ALIVE_ENABLED
-        value: "false"
+        value: "true"
       - key: FIRST_USER_OWNER_ENABLED
         value: "true"
       - key: INITIAL_OWNER_EMAIL
