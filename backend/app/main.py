@@ -37,9 +37,9 @@ def _resolve_keep_alive_url() -> str | None:
 
 def _should_run_keep_alive() -> bool:
     """
-    Enables keep-alive only when explicitly configured.
+    Enables keep-alive where a public URL exists, unless it is switched off.
     """
-    return settings.keep_alive_enabled
+    return settings.keep_alive_enabled and _resolve_keep_alive_url() is not None
 
 
 def _within_working_hours(now: datetime) -> bool:
