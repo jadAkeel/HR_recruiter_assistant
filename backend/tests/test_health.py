@@ -62,21 +62,28 @@ def test_render_hostname_does_not_override_disabled_keep_alive(monkeypatch) -> N
     assert not _should_run_keep_alive()
 
 
-def test_keep_alive_requires_explicit_opt_in(monkeypatch) -> None:
+def test_keep_alive_needs_a_public_url(monkeypatch) -> None:
+    """
+    Local runs have no public hostname, so they never start the ping loop.
+    """
     monkeypatch.setattr(settings, "keep_alive_enabled", True)
+    monkeypatch.setattr(settings, "keep_alive_url", None)
     monkeypatch.delenv("RENDER_EXTERNAL_HOSTNAME", raising=False)
+    assert not _should_run_keep_alive()
+
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "demo.onrender.com")
     assert _should_run_keep_alive()
 
 
 @pytest.mark.parametrize(
     ("utc_time", "expected"),
     [
-        ("2026-12-27T03:59", False),  # Sunday 06:59 in Riyadh
-        ("2026-12-27T04:00", True),
-        ("2026-12-31T14:59", True),  # Thursday 17:59
-        ("2026-12-31T15:00", False),
-        ("2027-01-01T09:00", False),  # Friday
-        ("2027-01-02T09:00", False),  # Saturday
+        ("2026-12-27T01:59", False),  # Sunday 04:59 in Riyadh
+        ("2026-12-27T02:00", True),
+        ("2026-12-31T20:59", True),  # Thursday 23:59
+        ("2026-12-31T21:00", False),
+        ("2027-01-01T09:00", True),  # Friday
+        ("2027-01-02T09:00", True),  # Saturday
     ],
 )
 def test_keep_alive_runs_only_in_riyadh_working_hours(utc_time: str, expected: bool) -> None:

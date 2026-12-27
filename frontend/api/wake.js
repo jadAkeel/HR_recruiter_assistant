@@ -1,7 +1,7 @@
-// Called by the Vercel cron jobs in vercel.json on working days. Render puts a free
+// Called by the Vercel cron jobs in vercel.json every day. Render puts a free
 // service to sleep after 15 idle minutes and needs about a minute to start it again,
 // so this wakes it before anyone arrives. The backend then keeps itself awake until
-// the end of the working day (KEEP_ALIVE_ENABLED).
+// midnight in Riyadh (KEEP_ALIVE_* settings).
 const HEALTH_URL = 'https://ai-recuriter-yoy5.onrender.com/api/v1/health';
 
 export const config = { maxDuration: 180 };
