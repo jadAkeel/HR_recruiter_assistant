@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { warmApi } from '../api/client';
+import WakingNotice from '../components/WakingNotice';
 import { useAuth } from '../context/auth';
 import { getApiErrorMessage } from '../utils/errors';
 
@@ -9,6 +11,11 @@ export default function Register() {
   const [submitting, setSubmitting] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
+
+  // Start waking the server while the visitor is still typing.
+  useEffect(() => {
+    warmApi().catch(() => undefined);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,6 +56,7 @@ export default function Register() {
             className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">
             {submitting ? 'Connecting...' : 'Register'}
           </button>
+          {submitting && <WakingNotice />}
         </form>
         <p className="mt-6 text-center text-sm text-gray-500">
           Already have an account? <Link to="/login" className="font-medium text-blue-600 hover:underline">Sign in</Link>

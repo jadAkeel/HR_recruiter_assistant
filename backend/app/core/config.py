@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     keep_alive_enabled: bool = False
     keep_alive_interval_seconds: float = 270.0
     keep_alive_url: str | None = None
+    # Pings run only in working hours, so the free service sleeps at night and on
+    # weekends and stays within Render's monthly free hours. Weekdays: Monday is 0.
+    # Defaults: Sunday to Thursday, 07:00 to 18:00 in Riyadh (UTC+3, no daylight saving).
+    keep_alive_weekdays: tuple[int, ...] = (6, 0, 1, 2, 3)
+    keep_alive_start_hour: int = 7
+    keep_alive_end_hour: int = 18
+    keep_alive_utc_offset_hours: int = 3
 
     # LLM provider: ollama (local) or openai
     llm_provider: str = "ollama"

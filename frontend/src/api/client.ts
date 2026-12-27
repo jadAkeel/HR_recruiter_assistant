@@ -21,8 +21,8 @@ export function warmApi(): Promise<void> {
   if (warmupPromise) return warmupPromise;
 
   warmupPromise = (async () => {
-    const deadline = Date.now() + 90_000;
-    let lastError: unknown = new Error('Backend warm-up timed out');
+    // A sleeping free server has been seen to need more than 90 seconds.
+    const deadline = Date.now() + 180_000;
 
     while (Date.now() < deadline) {
       try {
@@ -31,14 +31,13 @@ export function warmApi(): Promise<void> {
           lastWarmupAt = Date.now();
           return;
         }
-        lastError = new Error('Backend health check returned an unexpected response');
-      } catch (error) {
-        lastError = error;
+      } catch {
+        // Still starting; try again until the deadline.
       }
       await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
 
-    throw lastError;
+    throw new Error('The server is still starting. Please try again in a minute.');
   })().finally(() => {
     warmupPromise = null;
   });
